@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>20种脑洞大开的创意人机验证（CAPTCHA）实验室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background-color: #070b14;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.12) 0%, transparent 45%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+        .touch-none-zone { touch-action: none; }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.4); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(99, 102, 241, 0.7); }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-7px); }
+            40%, 80% { transform: translateX(7px); }
+        }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.25); }
+            50% { box-shadow: 0 0 28px rgba(99, 102, 241, 0.55); }
+        }
+        .glow-active { animation: pulseGlow 2.5s infinite; }
+
+        /* 滑块美化 */
+        input[type=range].cyber-slider {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range].cyber-slider::-webkit-slider-runnable-track {
+            height: 10px;
+            border-radius: 999px;
+            background: #1e293b;
+            border: 1px solid #334155;
+        }
+        input[type=range].cyber-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #818cf8, #4f46e5);
+            border: 2px solid #ffffff;
+            margin-top: -8px;
+            cursor: pointer;
+            box-shadow: 0 0 12px rgba(99, 102, 241, 0.8);
+            transition: transform 0.15s;
+        }
+        input[type=range].cyber-slider::-webkit-slider-thumb:active {
+            transform: scale(1.18);
+        }
+    </style>
+</head>
+<body class="flex flex-col">
+
+    <!-- 顶部极客仪表盘导航栏 -->
+    <header class="sticky top-0 z-40 bg-slate-950/85 backdrop-blur-xl border-b border-slate-800/80 px-4 sm:px-6 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white font-black text-lg shadow-lg shadow-indigo-500/30">
+                    20
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">脑洞人机验证实验室</h1>
+                        <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono-code font-bold rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">CYBER-CAPTCHA v2.0</span>
+                    </div>
+                    <p class="text-xs text-slate-400">涵盖物理、光学、声学、化学、微操与空间视错觉的 20 项防刷测试</p>
+                </div>
+            </div>
+
+            <!-- 进度与全局控制 -->
+            <div class="flex items-center gap-2.5 sm:gap-4">
+                <div class="flex items-center gap-2.5 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wider">已攻克挑战</div>
+                        <div class="text-xs sm:text-sm font-mono-code font-bold text-emerald-400">
+                            <span id="solvedCount">0</span> <span class="text-slate-500">/ 20</span>
+                        </div>
+                    </div>
+                    <div class="w-16 sm:w-24 h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="globalProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="hidden md:flex flex-col bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <span class="text-[10px] text-slate-400">人类纯度评分</span>
+                    <span id="humanPurityText" class="text-xs sm:text-sm font-mono-code font-bold text-cyan-400">待检测</span>
+                </div>
+
+                <button id="soundToggleBtn" title="开关合成音效" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition active:scale-95">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主工作台双栏布局 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- 左侧：20个挑战关卡选择器 (占 5 列) -->
+        <aside class="lg:col-span-5 bg-slate-900/75 backdrop-blur-md border border-slate-800/90 rounded-3xl p-4 shadow-2xl">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <span>⚡</span> <span>选择验证码测试项目 (20项)</span>
+                </h2>
+                <button id="randomChallengeBtn" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 transition">
+                    <span>🎲 随机抽取</span>
+                </button>
+            </div>
+
+            <!-- 分类过滤标签 -->
+            <div class="flex gap-1.5 overflow-x-auto pb-2 mb-2 text-[11px]" id="categoryFilterBar">
+                <button data-cat="ALL" class="cat-btn px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold shrink-0">全部 (20)</button>
+                <button data-cat="物理光学" class="cat-btn px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0">物理光学</button>
+                <button data-cat="声学节奏" class="cat-btn px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0">声学节奏</button>
+                <button data-cat="微操反应" class="cat-btn px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0">微操反应</button>
+                <button data-cat="逻辑认知" class="cat-btn px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0">逻辑认知</button>
+            </div>
+
+            <!-- 20宫格卡片矩阵 -->
+            <div id="challengeGrid" class="grid grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
+                <!-- JS 动态渲染 20 张卡片 -->
+            </div>
+        </aside>
+
+        <!-- 右侧：沉浸式交互验证舞台 (占 7 列) -->
+        <section id="stageCard" class="lg:col-span-7 bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+            
+            <!-- 关卡头部信息 -->
+            <div class="flex flex-wrap items-start justify-between gap-3 pb-4 mb-4 border-b border-slate-800">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span id="stageNumber" class="font-mono-code text-xs font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">#01</span>
+                        <span id="stageCategory" class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-cyan-300">声学频率</span>
+                        <span id="stageSolvedTag" class="hidden text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">✓ 已攻克</span>
+                    </div>
+                    <h2 id="stageTitle" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">调频收音机 (FM Tuner)</h2>
+                    <p id="stageDesc" class="text-xs sm:text-sm text-slate-400 mt-1">拖动频率旋钮滑块，消除沙沙白噪音，锁定清晰电台信号。</p>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="resetBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700 transition active:scale-95 flex items-center gap-1.5">
+                        <span>🔄</span><span>换一题</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 动态互动核心舞台容器 -->
+            <div id="interactiveMount" class="relative min-h-[340px] flex flex-col items-center justify-center bg-slate-950/70 rounded-2xl border border-slate-800/80 p-4 sm:p-5">
+                <!-- 各关卡动态注入 DOM / Canvas -->
+            </div>
+
+            <!-- 通关结算覆盖层 -->
+            <div id="successOverlay" class="hidden absolute inset-0 bg-slate-950/92 backdrop-blur-md z-30 flex flex-col items-center justify-center text-center p-6">
+                <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-400 flex items-center justify-center text-3xl mb-3 shadow-lg shadow-emerald-500/20">
+                    ✓
+                </div>
+                <h3 class="text-2xl font-black text-white">人类身份核验通过！</h3>
+                <p id="successMsg" class="text-sm text-slate-300 mt-1.5 max-w-md">行为特征分析完毕：确认非自动化脚本操作。</p>
+                <div class="flex flex-wrap items-center justify-center gap-3 mt-6">
+                    <button id="replayCurrentBtn" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition">
+                        再玩一次
+                    </button>
+                    <button id="nextChallengeBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition active:scale-95">
+                        挑战下一关 →
+                    </button>
+                </div>
+            </div>
+
+            <!-- 底部遥测与安全原理解析栏 -->
+            <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                    <span id="statusLed" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="statusText" class="text-slate-300 font-medium">等待人机交互输入...</span>
+                </div>
+                <div class="text-slate-400 bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80">
+                    <span class="text-indigo-400 font-semibold">防刷原理：</span>
+                    <span id="antiBotNote">检测连续频谱调谐中的人类听觉反馈微调行为</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 全屏礼花粒子层 -->
+    <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <script>
+    /**
+     * ============================================================================
+     * 1. 全局状态、Web Audio 实时音频合成引擎 & 粒子特效
+     * ============================================================================
+     */
+    const State = {
+        currentId: 1,
+        filterCat: 'ALL',
+        solvedSet: new Set(),
+        soundEnabled: true,
+        cleanupFn: null, // 切换关卡时清理定时器、动画帧和持续音频节点
+        isStageSolved: false
+    };
+
+    const AudioEngine = {
+        ctx: null,
+        activeNodes: [],
+        init() {
+            if (!this.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) this.ctx = new AC();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        },
+        stopAllContinuous() {
+            this.activeNodes.forEach(n => {
+                try { n.stop && n.stop(); n.disconnect && n.disconnect(); } catch (e) {}
+            });
+            this.activeNodes = [];
+        },
+        beep(freq = 520, type = 'sine', dur = 0.12, vol = 0.12) {
+            if (!State.soundEnabled) return;
+            this.init();
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + dur);
+        },
+        click() { this.beep(640, 'triangle', 0.06, 0.09); },
+        tick(intensity = 1) { this.beep(300 + intensity * 500, 'square', 0.03, 0.05 + intensity * 0.08); },
+        error() {
+            this.beep(180, 'sawtooth', 0.16, 0.12);
+            setTimeout(() => this.beep(140, 'sawtooth', 0.2, 0.12), 100);
+        },
+        win() {
+            [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                setTimeout(() => this.beep(f, 'sine', 0.25, 0.13), i * 85);
+            });
+        }
+    };
+
+    function setStatus(type, msg) {
+        const led = document.getElementById('statusLed');
+        const txt = document.getElementById('statusText');
+        led.className = 'w-2.5 h-2.5 rounded-full ';
+        if (type === 'idle') { led.classList.add('bg-amber-400', 'animate-pulse'); txt.className = 'text-slate-300 font-medium'; }
+        if (type === 'active') { led.classList.add('bg-cyan-400', 'animate-ping'); txt.className = 'text-cyan-300 font-semibold'; }
+        if (type === 'error') { led.classList.add('bg-rose-500'); txt.className = 'text-rose-400 font-bold'; }
+        if (type === 'success') { led.classList.add('bg-emerald-400'); txt.className = 'text-emerald-300 font-bold'; }
+        txt.textContent = msg;
+    }
+
+    function shakeStage() {
+        const card = document.getElementById('stageCard');
+        card.classList.remove('animate-shake');
+        void card.offsetWidth;
+        card.classList.add('animate-shake');
+    }
+
+    function completeCurrentChallenge(detailMsg) {
+        if (State.isStageSolved) return;
+        State.isStageSolved = true;
+        AudioEngine.stopAllContinuous();
+        AudioEngine.win();
+        State.solvedSet.add(State.currentId);
+        updateGlobalStats();
+        renderChallengeGrid();
+
+        setStatus('success', '验证通过！');
+        document.getElementById('stageSolvedTag').classList.remove('hidden');
+        document.getElementById('successMsg').textContent = detailMsg;
+        document.getElementById('successOverlay').classList.remove('hidden');
+        fireConfetti();
+    }
+
+    function updateGlobalStats() {
+        const count = State.solvedSet.size;
+        document.getElementById('solvedCount').textContent = count;
+        document.getElementById('globalProgressBar').style.width = `${(count / 20) * 100}%`;
+        const purity = count === 0 ? '待检测' : `${Math.min(99.9, (86 + count * 0.7)).toFixed(1)}% 真人`;
+        document.getElementById('humanPurityText').textContent = purity;
+    }
+
+    function fireConfetti() {
+        const canvas = document.getElementById('confettiCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const colors = ['#6366f1', '#10b981', '#06b6d4', '#f59e0b', '#ec4899'];
+        const parts = Array.from({ length: 70 }, () => ({
+            x: canvas.width * 0.6 + (Math.random() - 0.5) * 200,
+            y: canvas.height * 0.45,
+            vx: (Math.random() - 0.5) * 15,
+            vy: -Math.random() * 12 - 3,
+            s: Math.random() * 7 + 4,
+            c: colors[Math.floor(Math.random() * colors.length)],
+            r: Math.random() * 360,
+            vr: (Math.random() - 0.5) * 14
+        }));
+        let f = 0;
+        function anim() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            parts.forEach(p => {
+                p.x += p.vx; p.y += p.vy; p.vy += 0.36; p.r += p.vr;
+                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r * Math.PI / 180);
+                ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6);
+                ctx.restore();
+            });
+            if (++f < 85) requestAnimationFrame(anim);
+            else ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        anim();
+    }
+
+
+    /**
+     * ============================================================================
+     * 2. 20 种创意验证码完整配置与独立互动实现
+     * ============================================================================
+     */
+    const CAPTCHAS = [
+        // ------------------------------------------------------------------------
+        // #01 调频收音机 (FM Tuner)
+        // ------------------------------------------------------------------------
+        {
+            id: 1, icon: '📻', cat: '声学节奏', title: '调频收音机 (FM Tuner)',
+            desc: '拖动下方调频旋钮滑块，消除沙沙白噪音，将指针精准停在清晰电台信号峰处并保持 0.6 秒。',
+            antiBot: '实时动态随机频点 + 人类听觉/波形闭环反馈微调特征',
+            mount(root) {
+                const targetFreq = +(88.5 + Math.random() * 18.0).toFixed(1); // 88.5 ~ 106.5 MHz
+                let currentFreq = 88.0;
+                let holdFrames = 0;
+                let rafId = null;
+
+                // 初始化 Web Audio 白噪音 + 载波正弦波
+                let noiseGain = null, toneGain = null;
+                function startRadioAudio() {
+                    AudioEngine.stopAllContinuous();
+                    if (!State.soundEnabled) return;
+                    AudioEngine.init();
+                    const ctx = AudioEngine.ctx;
+                    if (!ctx) return;
+
+                    // 生成白噪音缓冲
+                    const bufSize = ctx.sampleRate * 2;
+                    const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+                    const noise = ctx.createBufferSource();
+                    noise.buffer = buffer;
+                    noise.loop = true;
+                    noiseGain = ctx.createGain();
+                    noiseGain.gain.value = 0.06;
+                    noise.connect(noiseGain).connect(ctx.destination);
+                    noise.start();
+
+                    // 悦耳和弦载波
+                    const osc = ctx.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.value = 440;
+                    toneGain = ctx.createGain();
+                    toneGain.gain.value = 0.0;
+                    osc.connect(toneGain).connect(ctx.destination);
+                    osc.start();
+
+                    AudioEngine.activeNodes.push(noise, osc);
+                }
+
+                root.innerHTML = `
+                    <div class="w-full max-w-md flex flex-col items-center gap-4">
+                        <div class="w-full bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-inner">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-xs text-slate-400 font-mono-code">FM STEREO BAND</span>
+                                <span id="fmReadout" class="text-2xl font-mono-code font-black text-amber-400">88.0 MHz</span>
+                                <span id="fmSignalBadge" class="text-xs px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">强干扰噪点</span>
+                            </div>
+                            <canvas id="fmWaveCanvas" class="w-full h-24 rounded-xl bg-slate-950 border border-slate-800 block"></canvas>
+                            <div class="mt-2 w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                                <div id="fmLockBar" class="h-full bg-emerald-400 w-0 transition-all duration-75"></div>
+                            </div>
+                        </div>
+                        <div class="w-full px-2">
+                            <input id="fmSlider" type="range" min="87.5" max="108.0" step="0.1" value="88.0" class="w-full cyber-slider">
+                            <div class="flex justify-between text-[11px] font-mono-code text-slate-500 mt-1">
+                                <span>87.5 MHz</span><span>98.0 MHz</span><span>108.0 MHz</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                const canvas = root.querySelector('#fmWaveCanvas');
+                const slider = root.querySelector('#fmSlider');
+                const readout = root.querySelector('#fmReadout');
+                const badge = root.querySelector('#fmSignalBadge');
+                const lockBar = root.querySelector('#fmLockBar');
+                let audioStarted = false;
+
+                slider.addEventListener('input', () => {
+                    if (!audioStarted) { startRadioAudio(); audioStarted = true; }
+                    currentFreq = parseFloat(slider.value);
+                    readout.textContent = `${currentFreq.toFixed(1)} MHz`;
+                    const diff = Math.abs(currentFreq - targetFreq);
+                    const clarity = Math.max(0, 1 - diff / 3.5); // 0 ~ 1
+
+                    if (noiseGain && toneGain && AudioEngine.ctx) {
+                        noiseGain.gain.setTargetAtTime((1 - clarity) * 0.06, AudioEngine.ctx.currentTime, 0.05);
+                        toneGain.gain.setTargetAtTime(clarity * 0.08, AudioEngine.ctx.currentTime, 0.05);
+                    }
+
+                    if (diff <= 0.35) {
+                        badge.textContent = '信号清晰！保持锁定';
+                        badge.className = 'text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold';
+                        readout.className = 'text-2xl font-mono-code font-black text-emerald-400';
+                    } else if (diff <= 1.8) {
+                        badge.textContent = '微弱电台声...';
+                        badge.className = 'text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300';
+                        readout.className = 'text-2xl font-mono-code font-black text-amber-400';
+                    } else {
+                        badge.textContent = '强干扰噪点';
+                        badge.className = 'text-xs px-2 py-0.5 rounded bg-rose-500/20 text-rose-300';
+                        readout.className = 'text-2xl font-mono-code font-black text-slate-300';
+                    }
+                });
+
+                let phase = 0;
+                function drawLoop() {
+                    const W = canvas.width = canvas.clientWidth || 360;
+                    const H = canvas.height = 96;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, W, H);
+
+                    const diff = Math.abs(currentFreq - targetFreq);
+                    const clarity = Math.max(0, 1 - diff / 3.5);
+                    phase += 0.14;
+
+                    ctx.strokeStyle = diff <= 0.35 ? '#34d399' : '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    for (let x = 0; x < W; x += 3) {
+                        const cleanY = Math.sin(x * 0.05 + phase) * 24 * (0.3 + clarity * 0.7);
+                        const noiseY = (Math.random() - 0.5) * 44 * (1 - clarity);
+                        const y = H / 2 + cleanY + noiseY;
+                        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+
+                    if (diff <= 0.35 && !State.isStageSolved) {
+                        holdFrames++;
+                        lockBar.style.width = `${Math.min(100, (holdFrames / 36) * 100)}%`;
+                        if (holdFrames >= 36) {
+                            completeCurrentChallenge(`成功锁定 ${targetFreq.toFixed(1)} MHz 隐藏电台频率！`);
+                        }
+                    } else {
+                        holdFrames = Math.max(0, holdFrames - 2);
+                        lockBar.style.width = `${(holdFrames / 36) * 100}%`;
+                    }
+                    rafId = requestAnimationFrame(drawLoop);
+                }
+                drawLoop();
+
+                return () => {
+                    cancelAnimationFrame(rafId);
+                    AudioEngine.stopAllContinuous();
+                };
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #02 相机手动对焦 (Optical Focus)
+        // ------------------------------------------------------------------------
+        {
+            id: 2, icon: '📷', cat: '物理光学', title: '相机手动对焦 (Optical Focus)',
+            desc: '转动镜头对焦环滑块，调节焦距使画面中的神秘动物达到最清晰锐利状态后点击快门。',
+            antiBot: '基于人类视觉锐度判断，防止直接读取明文标签绕过',
+            mount(root) {
+                const subjects = [
+                    { emoji: '🦊', name: '赤狐' }, { emoji: '🦉', name: '猫头鹰' },
+                    { emoji: '🐙', name: '章鱼' }, { emoji: '🦩', name: '火烈鸟' }, { emoji: '🦔', name: '小刺猬' }
+                ];
+                const pick = subjects[Math.floor(Math.random() * subjects.length)];
+                const idealFocus = Math.floor(20 + Math.random() * 60); // 20 ~ 80
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="relative w-56 h-56 rounded-full border-4 border-slate-700 bg-gradient-to-br from-indigo-950 via-slate-900 to-emerald-950 flex items-center justify-center overflow-hidden shadow-2xl">
+                            <!-- 相机取景器十字框 -->
+                            <div class="absolute inset-6 border border-emerald-400/40 rounded-lg pointer-events-none"></div>
+                            <div class="absolute top-3 text-[10px] font-mono-code text-emerald-400/80">AF-M // f/1.4</div>
+                            <div id="lensSubject" class="text-8xl transition-all duration-75 select-none" style="filter: blur(18px); transform: scale(1.25);">
+                                ${pick.emoji}
+                            </div>
+                        </div>
+                        <div class="w-full">
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>近焦 0.2m</span>
+                                <span id="focusMeter" class="font-mono-code text-indigo-300">对焦环: 0%</span>
+                                <span>无穷远 ∞</span>
+                            </div>
+                            <input id="focusSlider" type="range" min="0" max="100" value="0" class="w-full cyber-slider">
+                        </div>
+                        <button id="shutterBtn" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition active:scale-95">
+                            📸 按下快门拍摄
+                        </button>
+                    </div>
+                `;
+
+                const slider = root.querySelector('#focusSlider');
+                const subj = root.querySelector('#lensSubject');
+                const meter = root.querySelector('#focusMeter');
+                const btn = root.querySelector('#shutterBtn');
+
+                function updateLens() {
+                    const val = Number(slider.value);
+                    meter.textContent = `对焦环: ${val}%`;
+                    const dist = Math.abs(val - idealFocus);
+                    const blurPx = (dist * 0.34).toFixed(1);
+                    const scale = (1 + dist * 0.004).toFixed(3);
+                    subj.style.filter = `blur(${blurPx}px)`;
+                    subj.style.transform = `scale(${scale})`;
+                }
+                slider.addEventListener('input', () => { AudioEngine.click(); updateLens(); });
+                updateLens();
+
+                btn.addEventListener('click', () => {
+                    const val = Number(slider.value);
+                    const err = Math.abs(val - idealFocus);
+                    if (err <= 5) {
+                        subj.style.filter = 'blur(0px)';
+                        completeCurrentChallenge(`完美合焦！成功拍摄到清晰的「${pick.name}」（误差 ${err}%）。`);
+                    } else {
+                        AudioEngine.error();
+                        shakeStage();
+                        setStatus('error', `画面依然模糊（偏差 ${err}%），请继续微调对焦环！`);
+                    }
+                });
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #03 打地鼠防脚本 (Reflex Whack)
+        // ------------------------------------------------------------------------
+        {
+            id: 3, icon: '🔨', cat: '微操反应', title: '打地鼠防脚本 (Reflex Whack)',
+            desc: '击中 5 只绿色真地鼠（🐹）！切勿误击红色带天线的机器人诱饵（🤖），误击会扣分。',
+            antiBot: '人类反应延迟窗口 (220ms~900ms) + 负向诱饵抑制控制',
+            mount(root) {
+                let score = 0;
+                let activeIdx = -1;
+                let isRobot = false;
+                let timer = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="flex justify-between w-full text-xs font-bold px-2">
+                            <span class="text-emerald-400">🐹 有效命中: <strong id="whackScore" class="text-base">0</strong> / 5</span>
+                            <span class="text-rose-400">🤖 误击机器人将重置进度</span>
+                        </div>
+                        <div id="moleGrid" class="grid grid-cols-3 gap-3 w-full">
+                            ${Array.from({ length: 9 }, (_, i) => `
+                                <button data-idx="${i}" class="mole-hole h-20 rounded-2xl bg-slate-900 border-2 border-slate-800 flex items-center justify-center text-3xl shadow-inner transition-all active:scale-90">
+                                    🕳️
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+
+                const holes = root.querySelectorAll('.mole-hole');
+                const scoreEl = root.querySelector('#whackScore');
+
+                function spawnNext() {
+                    if (State.isStageSolved) return;
+                    holes.forEach(h => {
+                        h.textContent = '🕳️';
+                        h.className = 'mole-hole h-20 rounded-2xl bg-slate-900 border-2 border-slate-800 flex items-center justify-center text-3xl shadow-inner transition-all active:scale-90';
+                    });
+
+                    activeIdx = Math.floor(Math.random() * 9);
+                    isRobot = Math.random() < 0.35; // 35% 概率出现诱饵机器人
+                    const targetHole = holes[activeIdx];
+                    if (isRobot) {
+                        targetHole.textContent = '🤖';
+                        targetHole.classList.add('bg-rose-950/60', 'border-rose-500/70');
+                    } else {
+                        targetHole.textContent = '🐹';
+                        targetHole.classList.add('bg-emerald-950/60', 'border-emerald-500/70');
+                    }
+
+                    timer = setTimeout(spawnNext, 780 + Math.random() * 320);
+                }
+
+                holes.forEach(hole => {
+                    hole.addEventListener('click', () => {
+                        const idx = Number(hole.dataset.idx);
+                        if (idx !== activeIdx) return;
+                        clearTimeout(timer);
+                        if (isRobot) {
+                            AudioEngine.error();
+                            shakeStage();
+                            score = 0;
+                            scoreEl.textContent = score;
+                            setStatus('error', '误击了机器人诱饵！计数已归零，请保持冷静。');
+                        } else {
+                            AudioEngine.beep(720, 'sine', 0.09, 0.14);
+                            score++;
+                            scoreEl.textContent = score;
+                            setStatus('active', `漂亮！已捕获 ${score}/5 只真地鼠`);
+                            if (score >= 5) {
+                                completeCurrentChallenge('手速与判断力俱佳，零误伤完成 5 次精准捕获！');
+                                return;
+                            }
+                        }
+                        activeIdx = -1;
+                        setTimeout(spawnNext, 260);
+                    });
+                });
+
+                spawnNext();
+                return () => clearTimeout(timer);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #04 色彩渐变拼图 (Hue Gradient)
+        // ------------------------------------------------------------------------
+        {
+            id: 4, icon: '🎨', cat: '物理光学', title: '色彩渐变拼图 (Hue Gradient)',
+            desc: '左右两端色块已锁定，点击交换中间 4 个打乱的色块，还原出丝滑的色相渐变过渡。',
+            antiBot: '考察人类视觉色彩辨识（Delta-E 色差敏感度）',
+            mount(root) {
+                const startHue = Math.floor(Math.random() * 360);
+                const step = 22;
+                const allColors = Array.from({ length: 6 }, (_, i) => `hsl(${(startHue + i * step) % 360}, 82%, 58%)`);
+                const targetMid = allColors.slice(1, 5);
+                let currentMid = [...targetMid].sort(() => Math.random() - 0.5);
+                // 确保初始不是已排好序的
+                if (currentMid.join(',') === targetMid.join(',')) currentMid.reverse();
+                let selectedIdx = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-md flex flex-col items-center gap-5">
+                        <p class="text-xs text-slate-400">操作提示：依次点击任意两个中间色块即可互换位置</p>
+                        <div id="hueRow" class="grid grid-cols-6 gap-2 w-full h-28"></div>
+                    </div>
+                `;
+                const row = root.querySelector('#hueRow');
+
+                function render() {
+                    row.innerHTML = '';
+                    // 左端固定
+                    const left = document.createElement('div');
+                    left.className = 'rounded-2xl border-2 border-white/40 flex items-end justify-center pb-2 text-[10px] font-bold text-white shadow-lg';
+                    left.style.background = allColors[0];
+                    left.textContent = '🔒 起点';
+                    row.appendChild(left);
+
+                    // 中间 4 块可交换
+                    currentMid.forEach((col, idx) => {
+                        const tile = document.createElement('button');
+                        const isSel = selectedIdx === idx;
+                        tile.className = `rounded-2xl transition-all cursor-pointer shadow-md flex items-center justify-center text-white font-bold ${isSel ? 'ring-4 ring-white scale-105 z-10' : 'hover:scale-102'}`;
+                        tile.style.background = col;
+                        tile.textContent = isSel ? '⇄' : '';
+                        tile.addEventListener('click', () => {
+                            AudioEngine.click();
+                            if (selectedIdx === null) {
+                                selectedIdx = idx;
+                                render();
+                            } else if (selectedIdx === idx) {
+                                selectedIdx = null;
+                                render();
+                            } else {
+                                [currentMid[selectedIdx], currentMid[idx]] = [currentMid[idx], currentMid[selectedIdx]];
+                                selectedIdx = null;
+                                render();
+                                if (currentMid.join(',') === targetMid.join(',')) {
+                                    completeCurrentChallenge('色相过渡丝滑完美，视觉色感超越 95% 碳基人类！');
+                                }
+                            }
+                        });
+                        row.appendChild(tile);
+                    });
+
+                    // 右端固定
+                    const right = document.createElement('div');
+                    right.className = 'rounded-2xl border-2 border-white/40 flex items-end justify-center pb-2 text-[10px] font-bold text-white shadow-lg';
+                    right.style.background = allColors[5];
+                    right.textContent = '🔒 终点';
+                    row.appendChild(right);
+                }
+                render();
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #05 激光镜面反射 (Laser Mirror)
+        // ------------------------------------------------------------------------
+        {
+            id: 5, icon: '🔦', cat: '物理光学', title: '激光镜面反射 (Laser Mirror)',
+            desc: '点击网格中的蓝框反射镜改变倾斜角度（/ 或 \\），引导红色激光绕过障碍物击中绿色接收器。',
+            antiBot: '空间光路追踪与多步因果路径规划验证',
+            mount(root) {
+                // 4x4 网格光路解谜：起点 (0,0) 向右射出，终点 (3,3)
+                // 预设一条必定有解的反射路径：(0,0)->(0,2)向下->(2,2)向右->(2,3)向下->(3,3)
+                const size = 4;
+                // mirrorState: 0=空, 1='/' , 2='\' , 9=障碍物
+                const grid = [
+                    [0, 0, 1, 9],
+                    [0, 9, 0, 0],
+                    [0, 0, 1, 1],
+                    [9, 0, 0, 0]
+                ];
+                // 打乱三个关键镜子的初始方向
+                const mirrors = [[0, 2], [2, 2], [2, 3]];
+                mirrors.forEach(([r, c]) => { grid[r][c] = Math.random() > 0.5 ? 1 : 2; });
+                // 确保初始未通关
+                if (grid[0][2] === 2 && grid[2][2] === 2 && grid[2][3] === 2) grid[0][2] = 1;
+
+                root.innerHTML = `
+                    <div class="flex flex-col items-center gap-3 w-full">
+                        <div class="relative bg-slate-950 p-3 rounded-2xl border border-slate-800 shadow-inner">
+                            <canvas id="laserCanvas" width="280" height="280" class="block cursor-pointer rounded-xl"></canvas>
+                        </div>
+                        <p class="text-xs text-slate-400">点击带青色边框的镜面即可切换 45° 反射方向</p>
+                    </div>
+                `;
+                const canvas = root.querySelector('#laserCanvas');
+                const cell = 70;
+
+                function traceAndDraw() {
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 280, 280);
+
+                    // 绘制网格与元件
+                    for (let r = 0; r < size; r++) {
+                        for (let c = 0; c < size; c++) {
+                            const x = c * cell, y = r * cell;
+                            ctx.strokeStyle = '#1e293b';
+                            ctx.lineWidth = 1;
+                            ctx.strokeRect(x, y, cell, cell);
+
+                            const val = grid[r][c];
+                            if (val === 9) {
+                                ctx.fillStyle = '#334155';
+                                ctx.fillRect(x + 12, y + 12, cell - 24, cell - 24);
+                                ctx.fillStyle = '#94a3b8';
+                                ctx.font = '18px sans-serif';
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillText('🧱', x + cell / 2, y + cell / 2);
+                            } else if (val === 1 || val === 2) {
+                                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                                ctx.strokeRect(x + 8, y + 8, cell - 16, cell - 16);
+                                ctx.strokeStyle = '#38bdf8';
+                                ctx.lineWidth = 4;
+                                ctx.beginPath();
+                                if (val === 1) { // '/'
+                                    ctx.moveTo(x + 16, y + cell - 16);
+                                    ctx.lineTo(x + cell - 16, y + 16);
+                                } else { // '\'
+                                    ctx.moveTo(x + 16, y + 16);
+                                    ctx.lineTo(x + cell - 16, y + cell - 16);
+                                }
+                                ctx.stroke();
+                            }
+                        }
+                    }
+
+                    // 激光发射器 (0,0)
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath(); ctx.arc(14, cell / 2, 10, 0, Math.PI * 2); ctx.fill();
+
+                    // 目标接收器 (3,3)
+                    ctx.fillStyle = '#10b981';
+                    ctx.beginPath(); ctx.arc(3 * cell + cell / 2, 3 * cell + cell / 2, 15, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText('靶心', 3 * cell + cell / 2, 3 * cell + cell / 2);
+
+                    // 追踪光路：dir 0=右, 1=下, 2=左, 3=上
+                    let r = 0, c = 0, dir = 0;
+                    const pts = [{ x: 14, y: cell / 2 }];
+                    let hitTarget = false;
+
+                    for (let step = 0; step < 20; step++) {
+                        const cx = c * cell + cell / 2;
+                        const cy = r * cell + cell / 2;
+                        pts.push({ x: cx, y: cy });
+
+                        if (r === 3 && c === 3) { hitTarget = true; break; }
+                        const cellVal = grid[r][c];
+                        if (cellVal === 9) break;
+                        if (cellVal === 1) { // '/'
+                            dir = [3, 2, 1, 0][dir];
+                        } else if (cellVal === 2) { // '\'
+                            dir = [1, 0, 3, 2][dir];
+                        }
+
+                        const nr = r + [0, 1, 0, -1][dir];
+                        const nc = c + [1, 0, -1, 0][dir];
+                        if (nr < 0 || nr >= size || nc < 0 || nc >= size) {
+                            // 射出边界
+                            pts.push({
+                                x: cx + [cell / 2, 0, -cell / 2, 0][dir],
+                                y: cy + [0, cell / 2, 0, -cell / 2][dir]
+                            });
+                            break;
+                        }
+                        r = nr; c = nc;
+                    }
+
+                    // 绘制发光红色激光束
+                    ctx.strokeStyle = '#fb7185';
+                    ctx.lineWidth = 3.5;
+                    ctx.shadowColor = '#f43f5e';
+                    ctx.shadowBlur = 10;
+                    ctx.beginPath();
+                    pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    if (hitTarget) {
+                        setTimeout(() => completeCurrentChallenge('激光经 3 次镜面折射精准命中目标靶心！'), 250);
+                    }
+                }
+
+                canvas.addEventListener('click', e => {
+                    if (State.isStageSolved) return;
+                    const rect = canvas.getBoundingClientRect();
+                    const c = Math.floor(((e.clientX - rect.left) / rect.width) * size);
+                    const r = Math.floor(((e.clientY - rect.top) / rect.height) * size);
+                    if (grid[r] && (grid[r][c] === 1 || grid[r][c] === 2)) {
+                        AudioEngine.click();
+                        grid[r][c] = grid[r][c] === 1 ? 2 : 1;
+                        traceAndDraw();
+                    }
+                });
+
+                traceAndDraw();
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #06 手绘一笔画圆 (Human Circle - 反脚本完美度检测!)
+        // ------------------------------------------------------------------------
+        {
+            id: 6, icon: '⭕', cat: '微操反应', title: '手绘一笔画圆 (Human Circle)',
+            desc: '在画布上随手画一个闭合的圆圈。注意：人类手绘存在自然抖动，数学上过于完美的正圆会被判为脚本！',
+            antiBot: '圆度方差 + 人类生物肌电微颤熵值双向校验',
+            mount(root) {
+                root.innerHTML = `
+                    <div class="flex flex-col items-center gap-3 w-full">
+                        <div class="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 touch-none-zone">
+                            <canvas id="circleCanvas" width="300" height="250" class="block cursor-crosshair"></canvas>
+                            <div class="absolute top-2 left-3 text-[11px] text-slate-500 pointer-events-none">请围绕中心白点画一圈</div>
+                        </div>
+                        <div id="circleStats" class="text-xs font-mono-code text-slate-400">圆度匹配: --% | 生物自然度: --%</div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#circleCanvas');
+                const statsEl = root.querySelector('#circleStats');
+                const ctx = canvas.getContext('2d');
+                let pts = [];
+                let drawing = false;
+
+                function drawGuide() {
+                    ctx.clearRect(0, 0, 300, 250);
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath(); ctx.arc(150, 125, 4, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = 'rgba(99, 102, 241, 0.2)';
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath(); ctx.arc(150, 125, 75, 0, Math.PI * 2); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                drawGuide();
+
+                function getPos(e) {
+                    const rect = canvas.getBoundingClientRect();
+                    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                    return { x: ((cx - rect.left) / rect.width) * 300, y: ((cy - rect.top) / rect.height) * 250 };
+                }
+
+                function start(e) {
+                    if (State.isStageSolved) return;
+                    drawing = true;
+                    pts = [getPos(e)];
+                    drawGuide();
+                }
+
+                function move(e) {
+                    if (!drawing) return;
+                    const p = getPos(e);
+                    pts.push(p);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 3.5;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    const prev = pts[pts.length - 2];
+                    ctx.moveTo(prev.x, prev.y);
+                    ctx.lineTo(p.x, p.y);
+                    ctx.stroke();
+                }
+
+                function end() {
+                    if (!drawing) return;
+                    drawing = false;
+                    if (pts.length < 20) {
+                        setStatus('error', '笔画太短，请完整画一个圆圈！');
+                        return;
+                    }
+                    // 计算重心与平均半径
+                    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+                    const cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+                    const radii = pts.map(p => Math.hypot(p.x - cx, p.y - cy));
+                    const avgR = radii.reduce((s, r) => s + r, 0) / radii.length;
+                    const stdDev = Math.sqrt(radii.reduce((s, r) => s + Math.pow(r - avgR, 2), 0) / radii.length);
+                    const closeGap = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
+
+                    const roundness = Math.max(0, Math.min(100, Math.round(100 - (stdDev / avgR) * 180)));
+                    statsEl.textContent = `圆度匹配: ${roundness}% | 首尾闭合差: ${Math.round(closeGap)}px`;
+
+                    if (avgR < 28) {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', '画的圈太小啦，请画大一点！');
+                    } else if (closeGap > 55) {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', '圆圈未闭合，请让终点靠近起点！');
+                    } else if (stdDev < 0.8) {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', '警告：轨迹呈现绝对几何正圆，疑似脚本生成！');
+                    } else if (roundness >= 68) {
+                        completeCurrentChallenge(`手绘圆度 ${roundness}%，检测到自然肌肉微颤特征，确认为真人！`);
+                    } else {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', `圆度仅 ${roundness}%（需 ≥68%），再画圆润一点试试！`);
+                    }
+                }
+
+                canvas.addEventListener('mousedown', start);
+                window.addEventListener('mousemove', move);
+                window.addEventListener('mouseup', end);
+                canvas.addEventListener('touchstart', e => { e.preventDefault(); start(e); }, { passive: false });
+                window.addEventListener('touchmove', move, { passive: true });
+                window.addEventListener('touchend', end);
+
+                return () => {
+                    window.removeEventListener('mousemove', move);
+                    window.removeEventListener('mouseup', end);
+                    window.removeEventListener('touchmove', move);
+                    window.removeEventListener('touchend', end);
+                };
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #07 化学酸碱中和 (pH Titration)
+        // ------------------------------------------------------------------------
+        {
+            id: 7, icon: '🧪', cat: '逻辑认知', title: '化学酸碱中和 (pH Titration)',
+            desc: '滴加盐酸 (HCl) 或氢氧化钠 (NaOH)，将烧杯内溶液 pH 值精准中和至 7.0 ± 0.2（翠绿色中性）。',
+            antiBot: '非确定性滴定增量反馈调节测试',
+            mount(root) {
+                let ph = +(Math.random() > 0.5 ? (2.2 + Math.random() * 2.3) : (9.8 + Math.random() * 2.5)).toFixed(1);
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="flex items-center gap-6">
+                            <!-- 烧杯视觉 -->
+                            <div class="relative w-28 h-36 border-x-4 border-b-4 border-slate-400/70 rounded-b-2xl flex items-end overflow-hidden bg-slate-900/60 shadow-inner">
+                                <div id="beakerLiquid" class="w-full h-24 transition-all duration-300 flex items-center justify-center font-mono-code font-black text-white text-lg shadow-inner">
+                                    7.0
+                                </div>
+                            </div>
+                            <div class="flex flex-col gap-1.5 text-xs">
+                                <span class="text-slate-400">当前酸碱度</span>
+                                <span id="phBigNum" class="text-3xl font-mono-code font-black text-white">${ph.toFixed(1)}</span>
+                                <span id="phStateTag" class="px-2 py-0.5 rounded font-semibold w-fit">强酸性</span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 w-full">
+                            <button id="addAcidBtn" class="p-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 font-bold text-xs sm:text-sm transition active:scale-95">
+                                💧 滴入稀盐酸 (-pH)
+                            </button>
+                            <button id="addBaseBtn" class="p-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/50 text-indigo-200 font-bold text-xs sm:text-sm transition active:scale-95">
+                                💧 滴入烧碱液 (+pH)
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                const liquid = root.querySelector('#beakerLiquid');
+                const bigNum = root.querySelector('#phBigNum');
+                const tag = root.querySelector('#phStateTag');
+
+                function updateBeaker() {
+                    bigNum.textContent = ph.toFixed(1);
+                    liquid.textContent = `pH ${ph.toFixed(1)}`;
+                    if (Math.abs(ph - 7.0) <= 0.2) {
+                        liquid.style.background = '#10b981';
+                        tag.textContent = '✓ 中性平衡';
+                        tag.className = 'px-2 py-0.5 rounded font-bold bg-emerald-500/20 text-emerald-300 w-fit';
+                        setTimeout(() => completeCurrentChallenge(`精准滴定至 pH ${ph.toFixed(1)}，溶液呈完美中性翠绿色！`), 280);
+                    } else if (ph < 6.8) {
+                        liquid.style.background = ph < 4.5 ? '#e11d48' : '#f59e0b';
+                        tag.textContent = ph < 4.5 ? '强酸性 (偏红)' : '弱酸性 (偏黄)';
+                        tag.className = 'px-2 py-0.5 rounded font-semibold bg-rose-500/20 text-rose-300 w-fit';
+                    } else {
+                        liquid.style.background = ph > 9.5 ? '#6366f1' : '#06b6d4';
+                        tag.textContent = ph > 9.5 ? '强碱性 (深蓝)' : '弱碱性 (青蓝)';
+                        tag.className = 'px-2 py-0.5 rounded font-semibold bg-indigo-500/20 text-indigo-300 w-fit';
+                    }
+                }
+
+                root.querySelector('#addAcidBtn').addEventListener('click', () => {
+                    if (State.isStageSolved) return;
+                    AudioEngine.beep(480, 'sine', 0.08, 0.1);
+                    const delta = +(0.3 + Math.random() * 0.6).toFixed(1);
+                    ph = Math.max(1.0, +(ph - delta).toFixed(1));
+                    updateBeaker();
+                });
+
+                root.querySelector('#addBaseBtn').addEventListener('click', () => {
+                    if (State.isStageSolved) return;
+                    AudioEngine.beep(580, 'sine', 0.08, 0.1);
+                    const delta = +(0.3 + Math.random() * 0.6).toFixed(1);
+                    ph = Math.min(13.5, +(ph + delta).toFixed(1));
+                    updateBeaker();
+                });
+
+                updateBeaker();
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #08 时间感知盲测 (Chrono Sense)
+        // ------------------------------------------------------------------------
+        {
+            id: 8, icon: '⏱️', cat: '声学节奏', title: '时间感知盲测 (Chrono Sense)',
+            desc: '按住下方蓄力按钮，在心中默数整整 3.00 秒后松开（误差在 ±0.35 秒内通过）。',
+            antiBot: '人类内部生物钟心理时间估计验证',
+            mount(root) {
+                let pressStart = 0;
+                let holding = false;
+
+                root.innerHTML = `
+                    <div class="flex flex-col items-center gap-5 w-full max-w-sm text-center">
+                        <div class="w-32 h-32 rounded-full border-4 border-indigo-500/40 bg-slate-900 flex flex-col items-center justify-center shadow-xl">
+                            <span class="text-xs text-slate-400">目标时长</span>
+                            <span class="text-3xl font-mono-code font-black text-indigo-400">3.00s</span>
+                            <span id="chronoResult" class="text-xs font-mono-code text-slate-500 mt-1">盲测中...</span>
+                        </div>
+                        <button id="holdTimeBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-base shadow-lg transition active:scale-95 touch-none-zone">
+                            👇 按住不放，默数 3 秒后松开
+                        </button>
+                    </div>
+                `;
+
+                const btn = root.querySelector('#holdTimeBtn');
+                const resEl = root.querySelector('#chronoResult');
+
+                function onDown(e) {
+                    e.preventDefault();
+                    if (State.isStageSolved || holding) return;
+                    holding = true;
+                    pressStart = performance.now();
+                    AudioEngine.beep(440, 'sine', 0.1, 0.1);
+                    resEl.textContent = '⏱️ 计时中（自己默数）...';
+                    resEl.className = 'text-xs font-mono-code text-amber-400 mt-1 animate-pulse';
+                    btn.textContent = '🔥 正在蓄力... 到 3.00s 请松手！';
+                }
+
+                function onUp() {
+                    if (!holding) return;
+                    holding = false;
+                    const dur = (performance.now() - pressStart) / 1000;
+                    const diff = Math.abs(dur - 3.0);
+                    resEl.classList.remove('animate-pulse');
+                    resEl.textContent = `实测: ${dur.toFixed(2)}s`;
+                    btn.textContent = '👇 按住不放，默数 3 秒后松开';
+
+                    if (diff <= 0.35) {
+                        resEl.className = 'text-xs font-mono-code text-emerald-400 font-bold mt-1';
+                        completeCurrentChallenge(`人体生物钟惊人！实测 ${dur.toFixed(2)} 秒（误差仅 ${diff.toFixed(2)}s）。`);
+                    } else {
+                        AudioEngine.error();
+                        shakeStage();
+                        resEl.className = 'text-xs font-mono-code text-rose-400 font-bold mt-1';
+                        setStatus('error', `实测 ${dur.toFixed(2)} 秒（${dur < 3 ? '松太早了' : '按太久了'}），请再试一次！`);
+                    }
+                }
+
+                btn.addEventListener('mousedown', onDown);
+                window.addEventListener('mouseup', onUp);
+                btn.addEventListener('touchstart', onDown, { passive: false });
+                window.addEventListener('touchend', onUp);
+
+                return () => {
+                    window.removeEventListener('mouseup', onUp);
+                    window.removeEventListener('touchend', onUp);
+                };
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #09 摩斯电码拍发 (Morse Tapper)
+        // ------------------------------------------------------------------------
+        {
+            id: 9, icon: '📡', cat: '声学节奏', title: '摩斯电码拍发 (Morse Tapper)',
+            desc: '根据下方电报码序列，短按电键（<220ms）输入“·”，长按电键（≥220ms）输入“—”。',
+            antiBot: '按键按压时值脉冲宽度调制 (PWM) 节奏识别',
+            mount(root) {
+                const targetSeq = Array.from({ length: 4 }, () => (Math.random() > 0.5 ? '·' : '—'));
+                let userSeq = [];
+                let downAt = 0;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 w-full text-center">
+                            <div class="text-xs text-slate-400 mb-2">目标电报序列（共 4 码）</div>
+                            <div id="morseSlots" class="flex justify-center gap-3"></div>
+                        </div>
+                        <button id="telegraphKey" class="w-44 h-20 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-lg shadow-xl border-b-4 border-amber-700 active:translate-y-1 active:border-b-0 transition touch-none-zone">
+                            ⚡ 拍发电键
+                        </button>
+                        <p class="text-[11px] text-slate-400">轻点一下 = 短划 (·) ｜ 按住停顿一下 = 长划 (—)</p>
+                    </div>
+                `;
+
+                const slotsEl = root.querySelector('#morseSlots');
+                const keyBtn = root.querySelector('#telegraphKey');
+
+                function renderSlots() {
+                    slotsEl.innerHTML = targetSeq.map((sym, i) => {
+                        const done = i < userSeq.length;
+                        return `<div class="w-12 h-14 rounded-xl border-2 flex items-center justify-center text-2xl font-black transition-all ${done ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300' : 'bg-slate-950 border-slate-700 text-white'}">${sym}</div>`;
+                    }).join('');
+                }
+                renderSlots();
+
+                function pressStart(e) {
+                    e.preventDefault();
+                    if (State.isStageSolved || downAt) return;
+                    downAt = performance.now();
+                    AudioEngine.beep(680, 'sine', 0.25, 0.12);
+                }
+
+                function pressEnd() {
+                    if (!downAt) return;
+                    const dur = performance.now() - downAt;
+                    downAt = 0;
+                    const inputSym = dur >= 220 ? '—' : '·';
+                    const expected = targetSeq[userSeq.length];
+
+                    if (inputSym === expected) {
+                        userSeq.push(inputSym);
+                        renderSlots();
+                        setStatus('active', `输入「${inputSym}」(${Math.round(dur)}ms) 正确！`);
+                        if (userSeq.length === targetSeq.length) {
+                            completeCurrentChallenge(`4 位摩斯电码「${targetSeq.join(' ')}」拍发完美无误！`);
+                        }
+                    } else {
+                        AudioEngine.error();
+                        shakeStage();
+                        userSeq = [];
+                        renderSlots();
+                        setStatus('error', `节奏错误！需要「${expected}」，你拍出了「${inputSym}」(${Math.round(dur)}ms)`);
+                    }
+                }
+
+                keyBtn.addEventListener('mousedown', pressStart);
+                window.addEventListener('mouseup', pressEnd);
+                keyBtn.addEventListener('touchstart', pressStart, { passive: false });
+                window.addEventListener('touchend', pressEnd);
+
+                return () => {
+                    window.removeEventListener('mouseup', pressEnd);
+                    window.removeEventListener('touchend', pressEnd);
+                };
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #10 视错觉透视对齐 (3D Perspective)
+        // ------------------------------------------------------------------------
+        {
+            id: 10, icon: '🧊', cat: '物理光学', title: '视错觉透视对齐 (3D Perspective)',
+            desc: '拖动视角旋转滑块，在特定三维观测角下，散落的星光粒子会汇聚成一颗完整的五角星！',
+            antiBot: '三维空间投影收敛与格式塔视觉完形识别',
+            mount(root) {
+                const targetAngle = Math.floor(35 + Math.random() * 290); // 35 ~ 325 deg
+                // 生成五角星 2D 轮廓点，并为每个点分配随机 Z 深度
+                const starPts = [];
+                for (let i = 0; i < 40; i++) {
+                    const t = (i / 40) * Math.PI * 2;
+                    const r = i % 2 === 0 ? 75 : 32;
+                    const x = Math.cos(t - Math.PI / 2) * r;
+                    const y = Math.sin(t - Math.PI / 2) * r;
+                    const z = (Math.random() - 0.5) * 180;
+                    starPts.push({ x, y, z });
+                }
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <canvas id="perspCanvas" width="280" height="220" class="rounded-2xl bg-slate-950 border border-slate-800 block"></canvas>
+                        <div class="w-full">
+                            <input id="perspSlider" type="range" min="0" max="360" value="0" class="w-full cyber-slider">
+                            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                                <span>0°</span><span>拖动旋转观测视角</span><span>360°</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#perspCanvas');
+                const slider = root.querySelector('#perspSlider');
+
+                function render(deg) {
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 280, 220);
+                    const deltaRad = ((deg - targetAngle) * Math.PI) / 180;
+                    const diffDeg = Math.min(Math.abs(deg - targetAngle), 360 - Math.abs(deg - targetAngle));
+
+                    const proj = starPts.map(p => {
+                        // 绕 Y 轴旋转 Z 深度
+                        const rx = p.x * Math.cos(deltaRad) + p.z * Math.sin(deltaRad);
+                        return { sx: 140 + rx, sy: 110 + p.y };
+                    });
+
+                    // 连线提示
+                    ctx.strokeStyle = diffDeg < 12 ? 'rgba(52, 211, 153, 0.7)' : 'rgba(99, 102, 241, 0.25)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    proj.forEach((p, i) => i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+                    ctx.closePath();
+                    ctx.stroke();
+
+                    proj.forEach(p => {
+                        ctx.fillStyle = diffDeg < 12 ? '#34d399' : '#38bdf8';
+                        ctx.beginPath();
+                        ctx.arc(p.sx, p.sy, 3.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+
+                    if (diffDeg <= 6 && !State.isStageSolved) {
+                        completeCurrentChallenge('成功找到隐藏三维透视焦点，散落星尘汇聚成五角星！');
+                    }
+                }
+
+                slider.addEventListener('input', () => render(Number(slider.value)));
+                render(0);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #11 重力迷宫滚珠 (Gravity Tilt)
+        // ------------------------------------------------------------------------
+        {
+            id: 11, icon: '🔮', cat: '物理光学', title: '重力迷宫滚珠 (Gravity Tilt)',
+            desc: '拖动倾斜角滑块控制桌面重力，引导发光钢珠绕过红色黑洞陷阱，滚入绿色终点洞！',
+            antiBot: '连续惯性动力学控制与提前减速预判',
+            mount(root) {
+                let ball = { x: 40, y: 110, vx: 0, vy: 0 };
+                let tiltX = 0; // -1 ~ 1
+                let rafId = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-3">
+                        <canvas id="tiltCanvas" width="320" height="200" class="rounded-2xl bg-slate-950 border border-slate-800 block"></canvas>
+                        <div class="w-full">
+                            <input id="tiltSlider" type="range" min="-100" max="100" value="0" class="w-full cyber-slider">
+                            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                                <span>↙ 向左倾斜</span><span id="tiltValText">水平 0°</span><span>向右倾斜 ↘</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#tiltCanvas');
+                const slider = root.querySelector('#tiltSlider');
+                const tiltTxt = root.querySelector('#tiltValText');
+
+                // 上下交错黑洞陷阱
+                const holes = [
+                    { x: 115, y: 78, r: 16 },
+                    { x: 195, y: 132, r: 16 }
+                ];
+                const goal = { x: 280, y: 100, r: 16 };
+
+                slider.addEventListener('input', () => {
+                    tiltX = Number(slider.value) / 100;
+                    tiltTxt.textContent = `倾角 ${(tiltX * 15).toFixed(1)}°`;
+                });
+
+                function resetBall() {
+                    ball = { x: 36, y: 100, vx: 0, vy: 0 };
+                    slider.value = 0;
+                    tiltX = 0;
+                    tiltTxt.textContent = '水平 0°';
+                }
+
+                function step() {
+                    if (State.isStageSolved) return;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 320, 200);
+
+                    // 物理速度更新（水平受倾角控制，垂直带轻微正弦波导向）
+                    ball.vx = ball.vx * 0.94 + tiltX * 0.45;
+                    const targetY = 100 + Math.sin(ball.x * 0.038) * 42;
+                    ball.vy = (targetY - ball.y) * 0.08;
+                    ball.x = Math.max(16, Math.min(304, ball.x + ball.vx));
+                    ball.y += ball.vy;
+
+                    // 引导轨道虚线
+                    ctx.strokeStyle = 'rgba(99,102,241,0.22)';
+                    ctx.lineWidth = 22;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    for (let x = 30; x <= 285; x += 5) {
+                        const y = 100 + Math.sin(x * 0.038) * 42;
+                        x === 30 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+
+                    // 红色黑洞陷阱
+                    holes.forEach(h => {
+                        ctx.fillStyle = '#f43f5e';
+                        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+                        if (Math.hypot(ball.x - h.x, ball.y - h.y) < h.r + 4) {
+                            AudioEngine.error(); shakeStage();
+                            setStatus('error', '钢珠掉入红洞陷阱，已重置！');
+                            resetBall();
+                        }
+                    });
+
+                    // 绿色终点
+                    ctx.fillStyle = '#10b981';
+                    ctx.beginPath(); ctx.arc(goal.x, goal.y, goal.r, 0, Math.PI * 2); ctx.fill();
+
+                    // 发光钢珠
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath(); ctx.arc(ball.x, ball.y, 10, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+                    if (Math.hypot(ball.x - goal.x, ball.y - goal.y) < 16) {
+                        completeCurrentChallenge('引力控制大师！钢珠完美绕过陷阱落入终点！');
+                        return;
+                    }
+                    rafId = requestAnimationFrame(step);
+                }
+                step();
+                return () => cancelAnimationFrame(rafId);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #12 情绪微表情识别 (Micro Expression)
+        // ------------------------------------------------------------------------
+        {
+            id: 12, icon: '😅', cat: '逻辑认知', title: '情绪微表情识别 (Micro Expression)',
+            desc: '在 6 个看似都在笑的表情中，找出唯一一个“表面强颜欢笑、实则冷汗直流”的伪装者！',
+            antiBot: '细微情感语义辨识与社会认知能力测试',
+            mount(root) {
+                const normalPool = ['😊', '😄', '😁', '🙂', '😃', '😆'];
+                const impostor = '😅';
+                const targetIdx = Math.floor(Math.random() * 6);
+                const items = Array.from({ length: 6 }, (_, i) => i === targetIdx ? impostor : normalPool[i % normalPool.length]);
+
+                root.innerHTML = `
+                    <div class="grid grid-cols-3 gap-4 w-full max-w-sm">
+                        ${items.map((emo, idx) => `
+                            <button data-idx="${idx}" class="emo-btn h-24 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 border-slate-700/80 text-5xl flex items-center justify-center shadow-lg transition transform hover:scale-105 active:scale-95">
+                                ${emo}
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+
+                root.querySelectorAll('.emo-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const idx = Number(btn.dataset.idx);
+                        if (idx === targetIdx) {
+                            completeCurrentChallenge('火眼金睛！瞬间识破了强颜欢笑流冷汗的伪装者！');
+                        } else {
+                            AudioEngine.error(); shakeStage();
+                            setStatus('error', '这个是真心开心的表情哦，再仔细观察！');
+                        }
+                    });
+                });
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #13 厨房煎牛排火候 (Steak Searing)
+        // ------------------------------------------------------------------------
+        {
+            id: 13, icon: '🥩', cat: '微操反应', title: '厨房煎牛排火候 (Steak Searing)',
+            desc: '按住加热按钮升高烤盘火力，当熟度指针进入金色“五分熟 (Medium)”区间时立刻起锅！',
+            antiBot: '人类预判提前量与临界点抑制反应测试',
+            mount(root) {
+                let doneness = 0; // 0 ~ 100
+                let heating = false;
+                let rafId = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="text-6xl transition-transform" id="steakIcon">🥩</div>
+                        <div class="w-full bg-slate-900 p-3 rounded-2xl border border-slate-800">
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <span class="text-rose-400">三分熟</span>
+                                <span class="text-amber-400 font-bold">★ 五分熟 (62%~78%) ★</span>
+                                <span class="text-slate-500">焦糊</span>
+                            </div>
+                            <div class="relative w-full h-5 bg-slate-800 rounded-full overflow-hidden">
+                                <!-- 黄金五分熟区间 -->
+                                <div class="absolute top-0 bottom-0 bg-amber-400/35 border-x-2 border-amber-400" style="left: 62%; width: 16%;"></div>
+                                <div id="steakBar" class="h-full bg-gradient-to-r from-rose-500 via-amber-500 to-stone-700 w-0"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 w-full">
+                            <button id="heatBtn" class="py-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm shadow-lg active:scale-95 touch-none-zone">
+                                🔥 按住猛火煎烤
+                            </button>
+                            <button id="plateBtn" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg active:scale-95">
+                                🍽️ 立即起锅装盘
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                const bar = root.querySelector('#steakBar');
+                const heatBtn = root.querySelector('#heatBtn');
+                const plateBtn = root.querySelector('#plateBtn');
+
+                heatBtn.addEventListener('mousedown', () => heating = true);
+                window.addEventListener('mouseup', () => heating = false);
+                heatBtn.addEventListener('touchstart', e => { e.preventDefault(); heating = true; }, { passive: false });
+                window.addEventListener('touchend', () => heating = false);
+
+                plateBtn.addEventListener('click', () => {
+                    if (State.isStageSolved) return;
+                    if (doneness >= 62 && doneness <= 78) {
+                        completeCurrentChallenge(`完美五分熟（${Math.round(doneness)}%），美拉德反应恰到好处！`);
+                    } else {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', doneness < 62 ? `才 ${Math.round(doneness)}%，牛排还太生啦！` : `烤过头变成 ${Math.round(doneness)}% 全熟炭烧了！重置中...`);
+                        doneness = 0;
+                    }
+                });
+
+                function loop() {
+                    if (!State.isStageSolved) {
+                        if (heating) doneness = Math.min(100, doneness + 0.68);
+                        bar.style.width = `${doneness}%`;
+                        if (doneness >= 100) {
+                            AudioEngine.error();
+                            setStatus('error', '牛排烤糊冒烟啦！已自动换一块新牛排。');
+                            doneness = 0;
+                        }
+                    }
+                    rafId = requestAnimationFrame(loop);
+                }
+                loop();
+                return () => cancelAnimationFrame(rafId);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #14 声波频率共振 (Harmonic Wave)
+        // ------------------------------------------------------------------------
+        {
+            id: 14, icon: '〰️', cat: '声学节奏', title: '声波频率共振 (Harmonic Wave)',
+            desc: '调节下方滑块改变蓝色波浪的频率，使其与红色参考正弦波完全重叠形成驻波共振！',
+            antiBot: '周期波形相位与频率视觉对齐验证',
+            mount(root) {
+                const targetFreq = Math.floor(3 + Math.random() * 6); // 3 ~ 8
+                let userFreq = 1;
+                let phase = 0;
+                let rafId = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-md flex flex-col items-center gap-4">
+                        <canvas id="waveResCanvas" width="340" height="160" class="w-full rounded-2xl bg-slate-950 border border-slate-800 block"></canvas>
+                        <div class="w-full">
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>低频 1Hz</span>
+                                <span id="waveFreqLabel" class="font-mono-code text-cyan-400">当前波频: 1.0 Hz</span>
+                                <span>高频 10Hz</span>
+                            </div>
+                            <input id="waveFreqSlider" type="range" min="1" max="10" step="0.2" value="1" class="w-full cyber-slider">
+                        </div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#waveResCanvas');
+                const slider = root.querySelector('#waveFreqSlider');
+                const label = root.querySelector('#waveFreqLabel');
+
+                slider.addEventListener('input', () => {
+                    userFreq = parseFloat(slider.value);
+                    label.textContent = `当前波频: ${userFreq.toFixed(1)} Hz`;
+                });
+
+                function draw() {
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 340, 160);
+                    phase += 0.08;
+
+                    // 红色参考波
+                    ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    for (let x = 0; x <= 340; x += 3) {
+                        const y = 80 + Math.sin((x / 340) * Math.PI * 2 * targetFreq + phase) * 45;
+                        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+
+                    // 蓝色用户波
+                    const diff = Math.abs(userFreq - targetFreq);
+                    ctx.strokeStyle = diff <= 0.2 ? '#34d399' : '#38bdf8';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    for (let x = 0; x <= 340; x += 3) {
+                        const y = 80 + Math.sin((x / 340) * Math.PI * 2 * userFreq + phase) * 45;
+                        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+
+                    if (diff <= 0.2 && !State.isStageSolved) {
+                        completeCurrentChallenge(`双波完美同频（${targetFreq} Hz），达成物理驻波共振！`);
+                        return;
+                    }
+                    rafId = requestAnimationFrame(draw);
+                }
+                draw();
+                return () => cancelAnimationFrame(rafId);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #15 密码锁听音辨位 (Safe Cracker)
+        // ------------------------------------------------------------------------
+        {
+            id: 15, icon: '🔐', cat: '声学节奏', title: '密码锁听音辨位 (Safe Cracker)',
+            desc: '缓慢转动保险箱密码拨盘！靠近隐藏密码刻度时，拨盘会发出高频机械咔哒声并亮起绿光。',
+            antiBot: '基于多感官（声学/触觉震动）渐进逼近探索',
+            mount(root) {
+                const secretCode = Math.floor(15 + Math.random() * 75); // 15 ~ 89
+                let lastVal = 0;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div id="safeDial" class="w-36 h-36 rounded-full border-8 border-slate-700 bg-slate-900 flex flex-col items-center justify-center shadow-2xl transition-colors">
+                            <span class="text-[10px] text-slate-400">VAULT DIAL</span>
+                            <span id="dialNum" class="text-4xl font-mono-code font-black text-white">00</span>
+                            <span id="dialHint" class="text-[11px] text-slate-500 mt-1">转动寻找锁芯落点</span>
+                        </div>
+                        <input id="dialSlider" type="range" min="0" max="99" value="0" class="w-full cyber-slider">
+                        <button id="unlockSafeBtn" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg active:scale-95">
+                            🔓 扳动保险箱把手
+                        </button>
+                    </div>
+                `;
+
+                const slider = root.querySelector('#dialSlider');
+                const dialNum = root.querySelector('#dialNum');
+                const dialHint = root.querySelector('#dialHint');
+                const safeDial = root.querySelector('#safeDial');
+
+                slider.addEventListener('input', () => {
+                    const val = Number(slider.value);
+                    dialNum.textContent = String(val).padStart(2, '0');
+                    const dist = Math.abs(val - secretCode);
+                    const closeness = Math.max(0, 1 - dist / 15);
+                    if (val !== lastVal) {
+                        AudioEngine.tick(closeness);
+                        lastVal = val;
+                    }
+                    if (dist <= 2) {
+                        safeDial.className = 'w-36 h-36 rounded-full border-8 border-emerald-400 bg-emerald-950/50 flex flex-col items-center justify-center shadow-2xl';
+                        dialHint.textContent = '✨ 咔哒！锁芯已落槽！';
+                        dialHint.className = 'text-[11px] text-emerald-300 font-bold mt-1';
+                    } else if (dist <= 10) {
+                        safeDial.className = 'w-36 h-36 rounded-full border-8 border-amber-400 bg-slate-900 flex flex-col items-center justify-center shadow-2xl';
+                        dialHint.textContent = '🔥 非常接近机械弹子...';
+                        dialHint.className = 'text-[11px] text-amber-300 mt-1';
+                    } else {
+                        safeDial.className = 'w-36 h-36 rounded-full border-8 border-slate-700 bg-slate-900 flex flex-col items-center justify-center shadow-2xl';
+                        dialHint.textContent = '转动寻找锁芯落点';
+                        dialHint.className = 'text-[11px] text-slate-500 mt-1';
+                    }
+                });
+
+                root.querySelector('#unlockSafeBtn').addEventListener('click', () => {
+                    const val = Number(slider.value);
+                    if (Math.abs(val - secretCode) <= 2) {
+                        completeCurrentChallenge(`成功听音破译保险箱密码「${secretCode}」！`);
+                    } else {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', '密码错误，锁舌未弹开，请继续贴耳倾听拨盘刻度！');
+                    }
+                });
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #16 影子猜物体 (Shadow Match)
+        // ------------------------------------------------------------------------
+        {
+            id: 16, icon: '🔦', cat: '物理光学', title: '影子猜物体 (Shadow Match)',
+            desc: '旋转光源下的神秘异形物体，使其投射在墙面上的黑色剪影变成一只清晰的「小猫轮廓」！',
+            antiBot: '三维空间投影与目标轮廓语义匹配',
+            mount(root) {
+                const targetRot = Math.floor(40 + Math.random() * 280);
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <div class="w-56 h-44 rounded-2xl bg-amber-100/95 border-4 border-slate-700 flex items-center justify-center relative overflow-hidden shadow-inner">
+                            <span class="absolute top-2 left-2.5 text-[10px] font-bold text-slate-600">投影幕布</span>
+                            <svg id="shadowSvg" viewBox="0 0 120 120" class="w-32 h-32 fill-slate-900">
+                                <!-- 猫头剪影路径 -->
+                                <path d="M25,45 L20,15 L45,32 Q60,28 75,32 L100,15 L95,45 Q105,65 95,88 Q60,108 25,88 Q15,65 25,45 Z" />
+                            </svg>
+                        </div>
+                        <input id="shadowSlider" type="range" min="0" max="360" value="0" class="w-full cyber-slider">
+                    </div>
+                `;
+                const svg = root.querySelector('#shadowSvg');
+                const slider = root.querySelector('#shadowSlider');
+
+                function updateShadow(deg) {
+                    const diff = Math.min(Math.abs(deg - targetRot), 360 - Math.abs(deg - targetRot));
+                    const skew = Math.sin(((deg - targetRot) * Math.PI) / 180) * 48;
+                    const scaleX = Math.max(0.15, Math.cos(((deg - targetRot) * Math.PI) / 180));
+                    svg.style.transform = `skewX(${skew}deg) scaleX(${scaleX}) rotate(${(deg - targetRot) * 0.4}deg)`;
+
+                    if (diff <= 7 && !State.isStageSolved) {
+                        svg.style.transform = 'none';
+                        completeCurrentChallenge('投影角度完美契合，幕布上浮现出完整小猫剪影！');
+                    }
+                }
+                slider.addEventListener('input', () => updateShadow(Number(slider.value)));
+                updateShadow(0);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #17 水杯倒水均分 (Water Pouring)
+        // ------------------------------------------------------------------------
+        {
+            id: 17, icon: '🥛', cat: '逻辑认知', title: '水杯倒水均分 (Water Pouring)',
+            desc: '经典逻辑谜题：利用 8ml（满）、5ml（空）、3ml（空）三个无刻度量杯，倒出准确的 4ml 水！',
+            antiBot: '多步状态机规划与逆向推理能力验证',
+            mount(root) {
+                const caps = [8, 5, 3];
+                let vols = [8, 0, 0];
+                let selected = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-4">
+                        <p class="text-xs text-slate-400">先点击源水杯，再点击目标水杯即可倾倒</p>
+                        <div id="cupsRow" class="flex items-end justify-center gap-5 h-40"></div>
+                    </div>
+                `;
+                const row = root.querySelector('#cupsRow');
+
+                function render() {
+                    row.innerHTML = '';
+                    vols.forEach((v, idx) => {
+                        const cap = caps[idx];
+                        const hPx = cap * 15;
+                        const fillPct = (v / cap) * 100;
+                        const isSel = selected === idx;
+
+                        const wrap = document.createElement('button');
+                        wrap.className = `flex flex-col items-center gap-1.5 transition transform ${isSel ? '-translate-y-2 scale-105' : 'hover:scale-102'}`;
+                        wrap.innerHTML = `
+                            <span class="text-xs font-mono-code font-bold ${v === 4 ? 'text-emerald-400' : 'text-cyan-300'}">${v} / ${cap}ml</span>
+                            <div style="height:${hPx}px" class="w-16 border-x-4 border-b-4 ${isSel ? 'border-amber-400' : 'border-slate-500'} rounded-b-xl bg-slate-900 flex items-end overflow-hidden">
+                                <div style="height:${fillPct}%" class="w-full bg-cyan-500/80 transition-all duration-300"></div>
+                            </div>
+                        `;
+                        wrap.addEventListener('click', () => {
+                            AudioEngine.click();
+                            if (selected === null) {
+                                if (vols[idx] === 0) return;
+                                selected = idx;
+                                render();
+                            } else if (selected === idx) {
+                                selected = null;
+                                render();
+                            } else {
+                                const pour = Math.min(vols[selected], caps[idx] - vols[idx]);
+                                vols[selected] -= pour;
+                                vols[idx] += pour;
+                                selected = null;
+                                render();
+                                if (vols.includes(4)) {
+                                    completeCurrentChallenge(`逻辑推理满分！成功量出精准的 4ml 水量（状态: ${vols.join('-')}）！`);
+                                }
+                            }
+                        });
+                        row.appendChild(wrap);
+                    });
+                }
+                render();
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #18 键盘节奏大师 (Beat Catcher)
+        // ------------------------------------------------------------------------
+        {
+            id: 18, icon: '🎵', cat: '声学节奏', title: '节奏音游大师 (Beat Catcher)',
+            desc: '发光音符方块从上方下落，当经过底部绿色判定线时点击下方按钮，连续命中 4 个节拍！',
+            antiBot: '音画同步节拍预测与动态移动目标点击',
+            mount(root) {
+                let hits = 0;
+                let noteY = 0;
+                let speed = 2.6;
+                let rafId = null;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-xs flex flex-col items-center gap-3">
+                        <div class="text-xs font-bold text-emerald-400">命中节拍: <span id="beatScore" class="text-base">0</span> / 4</div>
+                        <div class="relative w-28 h-52 bg-slate-950 border-2 border-slate-800 rounded-2xl overflow-hidden">
+                            <!-- 底部判定区 -->
+                            <div class="absolute bottom-4 left-0 right-0 h-8 bg-emerald-500/20 border-y-2 border-emerald-400 flex items-center justify-center text-[10px] text-emerald-300 font-bold">
+                                HIT ZONE
+                            </div>
+                            <!-- 下落音符 -->
+                            <div id="fallingNote" class="absolute left-3 right-3 h-7 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-400 shadow-lg shadow-cyan-500/40 flex items-center justify-center text-white font-black text-xs" style="top:0px">
+                                ♪ BEAT
+                            </div>
+                        </div>
+                        <button id="hitBeatBtn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm shadow-lg active:scale-95">
+                            🎹 节拍命中！(HIT)
+                        </button>
+                    </div>
+                `;
+                const noteEl = root.querySelector('#fallingNote');
+                const scoreEl = root.querySelector('#beatScore');
+
+                function resetNote() {
+                    noteY = -20;
+                    speed = 2.4 + Math.random() * 1.3;
+                }
+
+                root.querySelector('#hitBeatBtn').addEventListener('click', () => {
+                    if (State.isStageSolved) return;
+                    // 判定区在容器高度 208px 的 bottom 16px~48px -> top 152px~188px
+                    if (noteY >= 142 && noteY <= 194) {
+                        AudioEngine.beep(660 + hits * 90, 'triangle', 0.12, 0.14);
+                        hits++;
+                        scoreEl.textContent = hits;
+                        setStatus('active', `PERFECT! 已连击 ${hits}/4 个节拍`);
+                        resetNote();
+                        if (hits >= 4) {
+                            completeCurrentChallenge('节奏感爆棚！连续 4 次精准踩点命中节拍！');
+                        }
+                    } else {
+                        AudioEngine.error(); shakeStage();
+                        setStatus('error', '没踩准判定线！请等音符落入绿色框再点击。');
+                    }
+                });
+
+                function loop() {
+                    if (!State.isStageSolved) {
+                        noteY += speed;
+                        if (noteY > 210) resetNote();
+                        noteEl.style.top = `${noteY}px`;
+                    }
+                    rafId = requestAnimationFrame(loop);
+                }
+                loop();
+                return () => cancelAnimationFrame(rafId);
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #19 隐藏字立体画 (Noise Reveal)
+        // ------------------------------------------------------------------------
+        {
+            id: 19, icon: '📺', cat: '物理光学', title: '动态噪点隐形字 (Noise Reveal)',
+            desc: '只有持续在雪花屏上晃动鼠标/手指产生运动视差时，隐藏在噪点后的 2 位数字才会显现出来！',
+            antiBot: '人类视觉运动视差整合（Motion Parallax），单帧静态截图完全不可见',
+            mount(root) {
+                const secretNum = String(Math.floor(10 + Math.random() * 90));
+                const options = [secretNum];
+                while (options.length < 4) {
+                    const fake = String(Math.floor(10 + Math.random() * 90));
+                    if (!options.includes(fake)) options.push(fake);
+                }
+                options.sort(() => Math.random() - 0.5);
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-3">
+                        <div class="relative rounded-2xl overflow-hidden border border-slate-700 touch-none-zone">
+                            <canvas id="noiseCanvas" width="280" height="140" class="block cursor-move"></canvas>
+                            <div class="absolute bottom-1.5 right-2 text-[10px] bg-black/60 px-2 py-0.5 rounded text-slate-300 pointer-events-none">
+                                👆 在雪花屏上来回晃动擦拭
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2 w-full">
+                            ${options.map(opt => `
+                                <button data-val="${opt}" class="noise-opt py-2.5 rounded-xl bg-slate-800 hover:bg-indigo-600 text-white font-mono-code font-bold text-base border border-slate-700 transition">
+                                    ${opt}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#noiseCanvas');
+                const ctx = canvas.getContext('2d');
+                let offsetX = 0;
+
+                // 预先绘制数字掩码
+                const maskCanvas = document.createElement('canvas');
+                maskCanvas.width = 280; maskCanvas.height = 140;
+                const mCtx = maskCanvas.getContext('2d');
+                mCtx.fillStyle = '#000'; mCtx.fillRect(0, 0, 280, 140);
+                mCtx.fillStyle = '#fff';
+                mCtx.font = '900 84px Inter, sans-serif';
+                mCtx.textAlign = 'center';
+                mCtx.textBaseline = 'middle';
+                mCtx.fillText(secretNum, 140, 72);
+                const maskData = mCtx.getImageData(0, 0, 280, 140).data;
+
+                function renderNoise(shift) {
+                    const img = ctx.createImageData(280, 140);
+                    const d = img.data;
+                    for (let y = 0; y < 140; y++) {
+                        for (let x = 0; x < 280; x++) {
+                            const idx = (y * 280 + x) * 4;
+                            const isText = maskData[idx] > 128;
+                            // 只有移动时文字区域的噪点相位与背景反向移动，产生运动视差！
+                            const seed = isText ? ((x + shift) * 17 + y * 31) : ((x - shift) * 13 + y * 29);
+                            const v = ((Math.sin(seed) * 10000) % 1 + 1) % 1 > 0.5 ? 230 : 20;
+                            d[idx] = v; d[idx + 1] = v; d[idx + 2] = v; d[idx + 3] = 255;
+                        }
+                    }
+                    ctx.putImageData(img, 0, 0);
+                }
+                renderNoise(0);
+
+                function scrub() {
+                    offsetX += 2;
+                    renderNoise(offsetX);
+                }
+                canvas.addEventListener('mousemove', scrub);
+                canvas.addEventListener('touchmove', e => { e.preventDefault(); scrub(); }, { passive: false });
+
+                root.querySelectorAll('.noise-opt').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (btn.dataset.val === secretNum) {
+                            completeCurrentChallenge(`成功通过运动视差提取出隐藏数字「${secretNum}」！`);
+                        } else {
+                            AudioEngine.error(); shakeStage();
+                            setStatus('error', '数字不对哦，请在雪花屏上持续来回晃动观察！');
+                        }
+                    });
+                });
+            }
+        },
+
+        // ------------------------------------------------------------------------
+        // #20 切水果防炸弹 (Fruit Slicer)
+        // ------------------------------------------------------------------------
+        {
+            id: 20, icon: '🍉', cat: '微操反应', title: '切水果防炸弹 (Fruit Slicer)',
+            desc: '按住鼠标/手指在空中划出刀光，切开 3 个飞起的水果（🍉🍌🍎），千万别碰到黑色炸弹（💣）！',
+            antiBot: '连续高速划动轨迹速度矢量与动态目标拦截',
+            mount(root) {
+                let sliced = 0;
+                let items = [];
+                let trail = [];
+                let slicing = false;
+                let rafId = null;
+                let spawnTimer = 0;
+
+                root.innerHTML = `
+                    <div class="w-full max-w-sm flex flex-col items-center gap-3">
+                        <div class="text-xs font-bold text-emerald-400">已切开水果: <span id="fruitScore" class="text-base">0</span> / 3</div>
+                        <div class="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 touch-none-zone">
+                            <canvas id="sliceCanvas" width="320" height="220" class="block cursor-crosshair"></canvas>
+                        </div>
+                    </div>
+                `;
+                const canvas = root.querySelector('#sliceCanvas');
+                const scoreEl = root.querySelector('#fruitScore');
+                const ctx = canvas.getContext('2d');
+
+                function spawnObj() {
+                    const isBomb = Math.random() < 0.32;
+                    const fruits = ['🍉', '🍌', '🍎', '🍊', '🍍'];
+                    items.push({
+                        x: 50 + Math.random() * 220,
+                        y: 230,
+                        vx: (Math.random() - 0.5) * 2.6,
+                        vy: -(5.4 + Math.random() * 1.4),
+                        emoji: isBomb ? '💣' : fruits[Math.floor(Math.random() * fruits.length)],
+                        isBomb,
+                        hit: false
+                    });
+                }
+
+                function getPos(e) {
+                    const rect = canvas.getBoundingClientRect();
+                    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                    return { x: ((cx - rect.left) / rect.width) * 320, y: ((cy - rect.top) / rect.height) * 220 };
+                }
+
+                canvas.addEventListener('mousedown', e => { slicing = true; trail = [getPos(e)]; });
+                window.addEventListener('mouseup', () => { slicing = false; trail = []; });
+                canvas.addEventListener('touchstart', e => { e.preventDefault(); slicing = true; trail = [getPos(e)]; }, { passive: false });
+                canvas.addEventListener('touchmove', e => { if (slicing) trail.push(getPos(e)); }, { passive: true });
+                canvas.addEventListener('mousemove', e => { if (slicing) trail.push(getPos(e)); });
+                window.addEventListener('touchend', () => { slicing = false; trail = []; });
+
+                function loop() {
+                    if (State.isStageSolved) return;
+                    ctx.clearRect(0, 0, 320, 220);
+
+                    if (++spawnTimer % 52 === 0) spawnObj();
+
+                    items.forEach(it => {
+                        it.x += it.vx;
+                        it.y += it.vy;
+                        it.vy += 0.14; // 重力
+
+                        ctx.font = '34px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(it.emoji, it.x, it.y);
+
+                        // 检测刀光碰撞
+                        if (!it.hit && slicing && trail.length > 0) {
+                            const last = trail[trail.length - 1];
+                            if (Math.hypot(last.x - it.x, last.y - it.y) < 24) {
+                                it.hit = true;
+                                if (it.isBomb) {
+                                    AudioEngine.error(); shakeStage();
+                                    sliced = 0;
+                                    scoreEl.textContent = sliced;
+                                    items = [];
+                                    setStatus('error', '💥 切到炸弹了！得分已清零，请小心避开炸弹！');
+                                } else {
+                                    AudioEngine.beep(780, 'sine', 0.08, 0.14);
+                                    sliced++;
+                                    scoreEl.textContent = sliced;
+                                    it.emoji = '✨';
+                                    if (sliced >= 3) {
+                                        completeCurrentChallenge('刀法凌厉！零失误切开 3 个飞跃水果并避开全部炸弹！');
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    items = items.filter(it => it.y < 260);
+
+                    // 绘制发光刀光轨迹
+                    if (trail.length > 1) {
+                        if (trail.length > 10) trail.shift();
+                        ctx.strokeStyle = '#38bdf8';
+                        ctx.lineWidth = 4;
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        trail.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                        ctx.stroke();
+                    }
+
+                    rafId = requestAnimationFrame(loop);
+                }
+                spawnObj();
+                loop();
+                return () => cancelAnimationFrame(rafId);
+            }
+        }
+    ];
+
+
+    /**
+     * ============================================================================
+     * 3. 关卡矩阵渲染与工作台路由调度
+     * ============================================================================
+     */
+    function renderChallengeGrid() {
+        const grid = document.getElementById('challengeGrid');
+        grid.innerHTML = '';
+
+        const filtered = State.filterCat === 'ALL'
+            ? CAPTCHAS
+            : CAPTCHAS.filter(c => c.cat === State.filterCat);
+
+        filtered.forEach(item => {
+            const isActive = item.id === State.currentId;
+            const isSolved = State.solvedSet.has(item.id);
+            const btn = document.createElement('button');
+            btn.className = `text-left p-3 rounded-2xl border transition-all flex flex-col justify-between gap-1.5 relative ${
+                isActive
+                    ? 'bg-indigo-600/25 border-indigo-400 shadow-lg glow-active'
+                    : 'bg-slate-950/70 hover:bg-slate-800/80 border-slate-800/90'
+            }`;
+
+            btn.innerHTML = `
+                <div class="flex items-center justify-between w-full">
+                    <span class="font-mono-code text-[11px] font-bold ${isActive ? 'text-indigo-300' : 'text-slate-500'}">#${String(item.id).padStart(2, '0')}</span>
+                    ${isSolved
+                        ? '<span class="text-xs font-bold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.2 rounded">✓</span>'
+                        : `<span class="text-[10px] text-slate-400 bg-slate-900 px-1.5 py-0.5 rounded">${item.cat}</span>`
+                    }
+                </div>
+                <div class="flex items-center gap-2 mt-0.5">
+                    <span class="text-xl">${item.icon}</span>
+                    <span class="text-xs font-bold text-slate-100 line-clamp-1">${item.title.split(' (')[0]}</span>
+                </div>
+            `;
+
+            btn.addEventListener('click', () => {
+                AudioEngine.click();
+                loadChallenge(item.id);
+            });
+            grid.appendChild(btn);
+        });
+    }
+
+    function loadChallenge(id) {
+        if (State.cleanupFn) {
+            try { State.cleanupFn(); } catch (e) {}
+            State.cleanupFn = null;
+        }
+        AudioEngine.stopAllContinuous();
+
+        const item = CAPTCHAS.find(c => c.id === id) || CAPTCHAS[0];
+        State.currentId = item.id;
+        State.isStageSolved = false;
+
+        document.getElementById('stageNumber').textContent = `#${String(item.id).padStart(2, '0')}`;
+        document.getElementById('stageCategory').textContent = item.cat;
+        document.getElementById('stageTitle').textContent = `${item.icon} ${item.title}`;
+        document.getElementById('stageDesc').textContent = item.desc;
+        document.getElementById('antiBotNote').textContent = item.antiBot;
+        document.getElementById('successOverlay').classList.add('hidden');
+        document.getElementById('stageSolvedTag').classList.toggle('hidden', !State.solvedSet.has(item.id));
+
+        setStatus('idle', '等待人机交互输入...');
+        renderChallengeGrid();
+
+        const mountEl = document.getElementById('interactiveMount');
+        mountEl.innerHTML = '';
+        const cleanup = item.mount(mountEl);
+        if (typeof cleanup === 'function') State.cleanupFn = cleanup;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        // 分类筛选按钮
+        document.querySelectorAll('.cat-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                AudioEngine.click();
+                State.filterCat = btn.dataset.cat;
+                document.querySelectorAll('.cat-btn').forEach(b => {
+                    b.className = b === btn
+                        ? 'cat-btn px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold shrink-0'
+                        : 'cat-btn px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0';
+                });
+                renderChallengeGrid();
+            });
+        });
+
+        // 重置当前题
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            AudioEngine.click();
+            loadChallenge(State.currentId);
+        });
+        document.getElementById('replayCurrentBtn').addEventListener('click', () => {
+            AudioEngine.click();
+            loadChallenge(State.currentId);
+        });
+
+        // 下一关
+        document.getElementById('nextChallengeBtn').addEventListener('click', () => {
+            AudioEngine.click();
+            const nextId = State.currentId >= 20 ? 1 : State.currentId + 1;
+            loadChallenge(nextId);
+        });
+
+        // 随机抽取未攻克关卡
+        document.getElementById('randomChallengeBtn').addEventListener('click', () => {
+            AudioEngine.click();
+            const unsolved = CAPTCHAS.filter(c => !State.solvedSet.has(c.id));
+            const pool = unsolved.length > 0 ? unsolved : CAPTCHAS;
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            loadChallenge(pick.id);
+        });
+
+        // 音效开关
+        const soundBtn = document.getElementById('soundToggleBtn');
+        soundBtn.addEventListener('click', () => {
+            State.soundEnabled = !State.soundEnabled;
+            soundBtn.textContent = State.soundEnabled ? '🔊' : '🔇';
+            if (!State.soundEnabled) AudioEngine.stopAllContinuous();
+            else AudioEngine.click();
+        });
+
+        // 默认加载第 1 关
+        loadChallenge(1);
+    });
+    </script>
+</body>
+</html>

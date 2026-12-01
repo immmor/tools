@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>5种五花八门的拖拽验证码验证方式</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts Inter & Noto Sans SC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #f0f4ff 0%, #e5eaf8 50%, #f3e8ff 100%);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 失败抖动动画 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            15%, 55% { transform: translateX(-8px); }
+            35%, 75% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* 成功弹性缩放动画 */
+        @keyframes popSuccess {
+            0% { transform: scale(0.92); opacity: 0.5; }
+            60% { transform: scale(1.04); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popSuccess 0.35s ease-out forwards;
+        }
+
+        /* 滑块光扫过动画 */
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(200%); }
+        }
+        .shimmer-bar::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+            animation: shimmer 2.2s infinite;
+        }
+
+        /* 禁用页面默认触摸滚动（仅在拖拽画布内） */
+        .touch-none-zone {
+            touch-action: none;
+        }
+
+        /* 自定义物理天平横梁平滑过渡 */
+        .scale-beam {
+            transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: center center;
+        }
+        .scale-pan-counter {
+            transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: top center;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center justify-between p-4 sm:p-6 md:p-8">
+
+    <!-- 顶部标题栏 -->
+    <header class="w-full max-w-4xl text-center mb-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold tracking-wide mb-3 shadow-sm">
+            <span>🛡️ 人机交互与安全实验室</span>
+            <span>•</span>
+            <span>支持键鼠与触屏</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
+            5种五花八门的拖拽验证码验证方式
+        </h1>
+        <p class="text-slate-500 text-sm sm:text-base mt-2 max-w-2xl mx-auto">
+            从经典的贝塞尔拼图滑块到物理天平配重与轨道避障，体验多维度行为轨迹与认知交互防刷机制。
+        </p>
+    </header>
+
+    <!-- 主容器 -->
+    <main class="w-full max-w-4xl flex flex-col gap-6">
+        
+        <!-- 5种模式切换导航栏 -->
+        <nav class="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-white/80 backdrop-blur-md p-2 rounded-2xl shadow-sm border border-white/60" id="modeTabs">
+            <button data-mode="1" class="tab-btn active flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-md">
+                <span class="text-lg mb-1">🧩</span>
+                <span>1. 拼图滑块</span>
+            </button>
+            <button data-mode="2" class="tab-btn flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-600 hover:bg-indigo-50">
+                <span class="text-lg mb-1">🧭</span>
+                <span>2. 旋转对齐</span>
+            </button>
+            <button data-mode="3" class="tab-btn flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-600 hover:bg-indigo-50">
+                <span class="text-lg mb-1">🛸</span>
+                <span>3. 轨道避障</span>
+            </button>
+            <button data-mode="4" class="tab-btn flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-600 hover:bg-indigo-50">
+                <span class="text-lg mb-1">♻️</span>
+                <span>4. 垃圾分类</span>
+            </button>
+            <button data-mode="5" class="tab-btn col-span-2 sm:col-span-1 flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-600 hover:bg-indigo-50">
+                <span class="text-lg mb-1">⚖️</span>
+                <span>5. 物理天平</span>
+            </button>
+        </nav>
+
+        <!-- 核心验证卡片区域 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- 左侧/主验证交互面板 (占 7 列) -->
+            <section id="captchaCard" class="lg:col-span-7 bg-white rounded-3xl shadow-xl border border-slate-100 p-5 sm:p-6 relative overflow-hidden transition-all">
+                
+                <!-- 卡片头部：标题与刷新按钮 -->
+                <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="captchaBadge" class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-600">空间拼合</span>
+                            <h2 id="captchaTitle" class="text-lg font-bold text-slate-800">经典拼图滑块验证</h2>
+                        </div>
+                        <p id="captchaInstruction" class="text-xs sm:text-sm text-slate-500 mt-1">拖动下方滑块，将拼图块准确嵌入缺口中</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="soundToggleBtn" title="切换提示音效" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition active:scale-95">
+                            🔊
+                        </button>
+                        <button id="resetCaptchaBtn" title="刷新验证码" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs sm:text-sm font-semibold transition active:scale-95">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                            <span>刷新</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 动态交互舞台区 -->
+                <div id="stageContainer" class="relative w-full flex flex-col items-center justify-center min-h-[290px]">
+                    
+                    <!-- ==================== 模式 1：经典拼图滑块 ==================== -->
+                    <div id="mode1View" class="w-full flex flex-col items-center">
+                        <div class="relative w-full max-w-[360px] rounded-2xl overflow-hidden shadow-inner border border-slate-200 bg-slate-100">
+                            <canvas id="puzzleBgCanvas" class="w-full h-auto block"></canvas>
+                            <canvas id="puzzlePieceCanvas" class="absolute top-0 left-0 h-full pointer-events-none drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)]"></canvas>
+                        </div>
+                        <!-- 滑块轨道 -->
+                        <div id="sliderTrack1" class="relative w-full max-w-[360px] h-12 mt-4 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden touch-none-zone">
+                            <div id="sliderFill1" class="absolute left-0 top-0 bottom-0 bg-indigo-500/20 w-0 pointer-events-none transition-colors"></div>
+                            <span id="sliderText1" class="text-xs sm:text-sm text-slate-400 font-medium pointer-events-none shimmer-bar">向右拖动滑块填充拼图 →</span>
+                            <div id="sliderThumb1" class="absolute left-0 top-0 bottom-0 w-12 bg-white rounded-xl shadow-md border border-slate-200 flex items-center justify-center cursor-grab active:cursor-grabbing text-indigo-600 font-bold text-lg hover:bg-indigo-50 transition-colors">
+                                ➔
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ==================== 模式 2：旋转角度对齐 ==================== -->
+                    <div id="mode2View" class="hidden w-full flex flex-col items-center">
+                        <div class="relative w-48 h-48 sm:w-52 sm:h-52 rounded-full p-2 bg-gradient-to-tr from-indigo-100 to-purple-100 shadow-inner border-4 border-white flex items-center justify-center">
+                            <!-- 顶部 0° 标准刻度指示针 -->
+                            <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+                                <span class="text-[10px] font-bold bg-indigo-600 text-white px-1.5 py-0.2 rounded">正上方 0°</span>
+                                <div class="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-indigo-600"></div>
+                            </div>
+                            <!-- 旋转画布 -->
+                            <canvas id="rotateCanvas" class="w-full h-full rounded-full shadow-md bg-white"></canvas>
+                        </div>
+                        <!-- 角度滑块轨道 -->
+                        <div id="sliderTrack2" class="relative w-full max-w-[360px] h-12 mt-5 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden touch-none-zone">
+                            <div id="sliderFill2" class="absolute left-0 top-0 bottom-0 bg-purple-500/20 w-0 pointer-events-none"></div>
+                            <span id="sliderText2" class="text-xs sm:text-sm text-slate-400 font-medium pointer-events-none">拖动滑块旋转小火箭至正上方 ↻</span>
+                            <div id="sliderThumb2" class="absolute left-0 top-0 bottom-0 w-12 bg-white rounded-xl shadow-md border border-slate-200 flex items-center justify-center cursor-grab active:cursor-grabbing text-purple-600 font-bold text-lg">
+                                ↻
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ==================== 模式 3：轨道避障拖拽 ==================== -->
+                    <div id="mode3View" class="hidden w-full flex flex-col items-center">
+                        <div class="relative w-full max-w-[380px] rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-900 shadow-inner touch-none-zone">
+                            <canvas id="mazeCanvas" class="w-full h-auto block cursor-pointer"></canvas>
+                            <div class="absolute top-2.5 left-3 right-3 flex justify-between items-center pointer-events-none text-[11px] font-medium">
+                                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">按住飞船沿蓝色通道飞行</span>
+                                <span id="mazeProgressBadge" class="px-2 py-0.5 rounded bg-slate-800/80 text-slate-300">进度: 0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ==================== 模式 4：垃圾分类语义拖拽 ==================== -->
+                    <div id="mode4View" class="hidden w-full flex flex-col items-center gap-5">
+                        <!-- 待分类物品池 -->
+                        <div id="trashItemsPool" class="w-full min-h-[88px] p-3 rounded-2xl bg-slate-50 border border-dashed border-slate-300 flex flex-wrap items-center justify-center gap-3 touch-none-zone">
+                            <!-- 动态生成可拖拽卡片 -->
+                        </div>
+                        <!-- 三个目标垃圾桶 -->
+                        <div id="trashBinsGrid" class="w-full grid grid-cols-3 gap-2.5 sm:gap-3">
+                            <div data-bin="recyclable" class="trash-bin flex flex-col items-center justify-center p-3 rounded-2xl bg-blue-50/80 border-2 border-blue-200 transition-all">
+                                <span class="text-2xl sm:text-3xl mb-1">♻️</span>
+                                <span class="text-xs sm:text-sm font-bold text-blue-700">可回收物</span>
+                                <span class="text-[10px] text-blue-500 mt-0.5">纸张/塑料/玻璃</span>
+                                <div class="bin-count mt-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">已投: 0</div>
+                            </div>
+                            <div data-bin="organic" class="trash-bin flex flex-col items-center justify-center p-3 rounded-2xl bg-emerald-50/80 border-2 border-emerald-200 transition-all">
+                                <span class="text-2xl sm:text-3xl mb-1">🥬</span>
+                                <span class="text-xs sm:text-sm font-bold text-emerald-700">厨余垃圾</span>
+                                <span class="text-[10px] text-emerald-500 mt-0.5">果皮/剩菜/骨头</span>
+                                <div class="bin-count mt-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">已投: 0</div>
+                            </div>
+                            <div data-bin="hazardous" class="trash-bin flex flex-col items-center justify-center p-3 rounded-2xl bg-rose-50/80 border-2 border-rose-200 transition-all">
+                                <span class="text-2xl sm:text-3xl mb-1">🔋</span>
+                                <span class="text-xs sm:text-sm font-bold text-rose-700">有害垃圾</span>
+                                <span class="text-[10px] text-rose-500 mt-0.5">电池/灯管/过期药</span>
+                                <div class="bin-count mt-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">已投: 0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ==================== 模式 5：物理天平配重拖拽 ==================== -->
+                    <div id="mode5View" class="hidden w-full flex flex-col items-center">
+                        <!-- 天平视觉展示舞台 -->
+                        <div class="relative w-full h-48 bg-gradient-to-b from-sky-50 to-slate-50 rounded-2xl border border-slate-200/80 flex flex-col items-center justify-end pb-4 overflow-hidden">
+                            <!-- 顶部状态提示 -->
+                            <div class="absolute top-3 left-3 right-3 flex justify-between items-center text-xs">
+                                <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-semibold">左侧目标: <strong id="leftWeightDisplay">15</strong> kg</span>
+                                <span id="balanceAngleTag" class="px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-700 font-medium">倾斜中...</span>
+                                <span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-semibold">右侧当前: <strong id="rightWeightDisplay">0</strong> kg</span>
+                            </div>
+
+                            <!-- 旋转横梁组件 -->
+                            <div id="scaleBeam" class="scale-beam relative w-64 sm:w-72 h-2.5 bg-slate-700 rounded-full z-10 mb-14 flex justify-between items-center">
+                                <!-- 左侧托盘（固定目标砝码） -->
+                                <div id="leftPan" class="scale-pan-counter relative -left-2 top-1 flex flex-col items-center">
+                                    <div class="w-0.5 h-8 bg-slate-400"></div>
+                                    <div class="w-20 h-3 bg-amber-500 rounded-b-lg shadow-sm"></div>
+                                    <!-- 左侧红色大砝码 -->
+                                    <div class="absolute bottom-3 w-12 h-11 bg-gradient-to-b from-amber-500 to-amber-600 rounded-t-lg rounded-b-sm border border-amber-700 flex flex-col items-center justify-center text-white shadow">
+                                        <div class="w-4 h-1.5 bg-amber-300 rounded-full mb-0.5"></div>
+                                        <span id="leftBlockLabel" class="text-xs font-bold">15kg</span>
+                                    </div>
+                                </div>
+
+                                <!-- 中心支点轴 -->
+                                <div class="w-4 h-4 rounded-full bg-indigo-500 border-2 border-white shadow"></div>
+
+                                <!-- 右侧托盘（可放置用户拖拽砝码） -->
+                                <div id="rightPan" class="scale-pan-counter relative -right-2 top-1 flex flex-col items-center">
+                                    <div class="w-0.5 h-8 bg-slate-400"></div>
+                                    <div id="rightPanDropZone" class="w-24 h-4 bg-indigo-500 rounded-b-lg shadow-sm transition-all ring-2 ring-transparent"></div>
+                                    <!-- 放置后的砝码堆叠区 -->
+                                    <div id="rightPanWeights" class="absolute bottom-4 flex flex-wrap-reverse justify-center gap-0.5 w-24 pointer-events-none"></div>
+                                </div>
+                            </div>
+
+                            <!-- 中心底座支柱 -->
+                            <div class="absolute bottom-4 w-3 h-16 bg-slate-600 rounded-t-md"></div>
+                            <div class="w-28 h-3 bg-slate-700 rounded-full shadow"></div>
+                        </div>
+
+                        <!-- 底部可选砝码仓库 -->
+                        <div class="w-full mt-3">
+                            <p class="text-xs text-slate-400 text-center mb-2">将下方砝码拖入右侧托盘（点击已放砝码可取下）</p>
+                            <div id="weightsWarehouse" class="flex flex-wrap items-center justify-center gap-2.5 p-2.5 rounded-2xl bg-slate-100/80 border border-slate-200 min-h-[62px] touch-none-zone">
+                                <!-- 动态生成砝码 -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 验证成功全局覆盖层（卡片内） -->
+                    <div id="successOverlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-30 flex flex-col items-center justify-center text-center p-6 rounded-2xl animate-pop">
+                        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl shadow-inner mb-3">
+                            ✓
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-800">人机验证通过！</h3>
+                        <p id="successDetailText" class="text-sm text-slate-500 mt-1 max-w-xs">耗时 1.42 秒，行为轨迹符合自然人类特征。</p>
+                        <button id="playAgainBtn" class="mt-5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-md shadow-emerald-200 transition active:scale-95">
+                            再玩一次
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 底部状态提示条 -->
+                <div id="statusBanner" class="mt-4 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs sm:text-sm">
+                    <div class="flex items-center gap-2">
+                        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="statusText" class="text-slate-600 font-medium">等待操作中...</span>
+                    </div>
+                    <span id="timerText" class="text-slate-400 font-mono text-xs">0.00s</span>
+                </div>
+            </section>
+
+            <!-- 右侧：安全原理与实时行为特征遥测面板 (占 5 列) -->
+            <aside class="lg:col-span-5 flex flex-col gap-4">
+                
+                <!-- 机制解析卡片 -->
+                <div class="bg-white/90 backdrop-blur-md rounded-3xl shadow-lg border border-white p-5 sm:p-6">
+                    <div class="flex items-center gap-2 text-indigo-600 font-bold text-sm mb-2">
+                        <span>🧠</span>
+                        <span>防刷安全原理解析</span>
+                    </div>
+                    <h3 id="infoTitle" class="text-base sm:text-lg font-bold text-slate-800 mb-2">1. 贝塞尔拼图与加速度指纹</h3>
+                    <p id="infoDesc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        通过 Canvas 动态合成不规则凹凸拼图缺口，并实时采集拖拽过程中的 X/Y 轴微抖动、速度曲线（人类通常呈现“加速—减速—微调”的钟形曲线，而脚本往往是匀速直线运动）。
+                    </p>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-2" id="infoTags">
+                        <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium">Canvas 像素遮罩</span>
+                        <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium">轨迹加速度检测</span>
+                    </div>
+                </div>
+
+                <!-- 实时人类行为遥测仪 -->
+                <div class="bg-slate-900 text-slate-200 rounded-3xl shadow-lg p-5 sm:p-6">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                            <span class="w-2 h-2 rounded-full bg-indigo-400 animate-ping"></span>
+                            <span>实时行为轨迹遥测</span>
+                        </div>
+                        <span class="text-[11px] text-slate-400 font-mono">Anti-Bot Telemetry</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 mb-4">
+                        <div class="bg-slate-800/80 rounded-2xl p-3 border border-slate-700/60">
+                            <div class="text-[11px] text-slate-400">采样点数量</div>
+                            <div id="metricPoints" class="text-lg font-bold font-mono text-white mt-0.5">0 pts</div>
+                        </div>
+                        <div class="bg-slate-800/80 rounded-2xl p-3 border border-slate-700/60">
+                            <div class="text-[11px] text-slate-400">拟人度评分</div>
+                            <div id="metricHumanScore" class="text-lg font-bold font-mono text-emerald-400 mt-0.5">-- %</div>
+                        </div>
+                    </div>
+
+                    <!-- 迷你速度波形画布 -->
+                    <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+                        <div class="flex justify-between text-[10px] text-slate-500 mb-1">
+                            <span>拖拽瞬时速度曲线 (px/ms)</span>
+                            <span id="metricPeakSpeed">峰值: 0.0</span>
+                        </div>
+                        <canvas id="telemetryCanvas" class="w-full h-14 block"></canvas>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+    </main>
+
+    <!-- 礼花庆祝画布（全屏穿透） -->
+    <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <script>
+        /**
+         * ============================================================================
+         * 全局状态、Web Audio 音效合成器与遥测模块
+         * ============================================================================
+         */
+        const AppState = {
+            currentMode: 1,
+            soundEnabled: true,
+            isVerified: false,
+            startTime: 0,
+            timerInterval: null,
+            // 遥测数据
+            points: [],
+            speeds: [],
+            lastPos: null,
+            lastTime: 0
+        };
+
+        // 5种模式的元数据说明
+        const MODE_METADATA = {
+            1: {
+                badge: '空间拼合',
+                title: '经典拼图滑块验证',
+                instruction: '拖动下方滑块，将拼图块准确嵌入缺口中',
+                infoTitle: '1. 贝塞尔拼图与加速度指纹',
+                infoDesc: '利用 HTML5 Canvas 路径裁剪生成带立体阴影的随机凹凸拼图块。后端不仅校验最终位置误差（±5px），还会分析拖拽过程中的微抖动与“先快后慢”的拟人速度曲线。',
+                tags: ['Canvas 路径裁剪', '速度钟形曲线', 'Y轴微抖动检测']
+            },
+            2: {
+                badge: '视觉空间旋转',
+                title: '旋转角度对齐验证',
+                instruction: '拖动滑块旋转画面，使小火箭指向正上方 0°',
+                infoTitle: '2. 图像方向感知与连续映射',
+                infoDesc: '传统图像识别模型很难判断抽象插画的“正立方向”。用户通过滑块线性映射 0°~360° 旋转角，既考验视觉空间认知，又能有效抵御静态坐标模板攻击。',
+                tags: ['空间方向认知', '角度容差校验 (±8°)', '防静态坐标重放']
+            },
+            3: {
+                badge: '精细运动控制',
+                title: '星际轨道避障拖拽',
+                instruction: '按住发光飞船，沿蓝色安全通道拖向绿色终点（勿碰红墙与陨石）',
+                infoTitle: '3. 连续路径追踪与动态避障',
+                infoDesc: '模拟经典“电流急急棒”玩法，要求用户在随机生成的正弦波管道中连续拖拽，同时躲避上下巡逻的红色激光障碍物，极难通过简单脚本模拟。',
+                tags: ['连续路径碰撞检测', '动态障碍物预判', '手眼协调验证']
+            },
+            4: {
+                badge: '语义分类认知',
+                title: '环保垃圾分类拖拽',
+                instruction: '将上方的 4 个物品拖入下方对应的分类垃圾桶中',
+                infoTitle: '4. 多目标语义理解与磁吸交互',
+                infoDesc: '结合常识推理（如香蕉皮属于厨余垃圾、废电池属于有害垃圾）与多目标拖放交互。每次刷新都会随机抽取不同物品组合，杜绝暴力穷举。',
+                tags: ['常识语义理解', '多目标碰撞吸附', '随机题库组合']
+            },
+            5: {
+                badge: '逻辑与物理直觉',
+                title: '物理天平配重验证',
+                instruction: '拖入合适重量的砝码到右侧托盘，使天平恢复水平平衡',
+                infoTitle: '5. 简单算术推理与物理力矩模拟',
+                infoDesc: '左侧放置随机目标重物，用户需通过心算组合不同克重的砝码（如 14kg = 10kg + 4kg）并拖入右侧托盘，结合弹性力矩动画带来愉悦的交互体验。',
+                tags: ['算术组合逻辑', '弹簧力矩动画', '双向拖放交互']
+            }
+        };
+
+        // Web Audio API 轻量级音效生成器（无需任何外部音频文件）
+        const SoundFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+            },
+            playTone(freq, type = 'sine', duration = 0.12, vol = 0.12) {
+                if (!AppState.soundEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            },
+            pop() { this.playTone(520, 'sine', 0.08, 0.1); },
+            snap() { this.playTone(680, 'triangle', 0.12, 0.14); },
+            error() {
+                this.playTone(190, 'sawtooth', 0.18, 0.12);
+                setTimeout(() => this.playTone(150, 'sawtooth', 0.22, 0.12), 110);
+            },
+            success() {
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'sine', 0.25, 0.14), idx * 80);
+                });
+            }
+        };
+
+        // 遥测数据记录器
+        const Telemetry = {
+            reset() {
+                AppState.points = [];
+                AppState.speeds = [];
+                AppState.lastPos = null;
+                AppState.lastTime = 0;
+                document.getElementById('metricPoints').textContent = '0 pts';
+                document.getElementById('metricHumanScore').textContent = '-- %';
+                document.getElementById('metricPeakSpeed').textContent = '峰值: 0.0';
+                this.drawChart();
+            },
+            record(x, y) {
+                const now = performance.now();
+                AppState.points.push({ x, y, t: now });
+                if (AppState.lastPos && AppState.lastTime) {
+                    const dt = Math.max(now - AppState.lastTime, 1);
+                    const dist = Math.hypot(x - AppState.lastPos.x, y - AppState.lastPos.y);
+                    const speed = dist / dt; // px/ms
+                    AppState.speeds.push(speed);
+                    if (AppState.speeds.length > 60) AppState.speeds.shift();
+                }
+                AppState.lastPos = { x, y };
+                AppState.lastTime = now;
+
+                document.getElementById('metricPoints').textContent = `${AppState.points.length} pts`;
+                const peak = AppState.speeds.length ? Math.max(...AppState.speeds).toFixed(2) : '0.0';
+                document.getElementById('metricPeakSpeed').textContent = `峰值: ${peak}`;
+                this.drawChart();
+            },
+            computeHumanScore() {
+                if (AppState.points.length < 5) return 65;
+                // 计算速度标准差（人类拖动速度有明显波动，机器人常为恒定速度）
+                const avg = AppState.speeds.reduce((a, b) => a + b, 0) / (AppState.speeds.length || 1);
+                const variance = AppState.speeds.reduce((a, b) => a + Math.pow(b - avg, 2), 0) / (AppState.speeds.length || 1);
+                const stdDev = Math.sqrt(variance);
+                // 综合轨迹点数与速度变化率给出 88% ~ 99% 的拟人评分
+                const base = Math.min(99, Math.round(84 + Math.min(stdDev * 18, 12) + Math.min(AppState.points.length / 25, 3)));
+                document.getElementById('metricHumanScore').textContent = `${base} %`;
+                return base;
+            },
+            drawChart() {
+                const canvas = document.getElementById('telemetryCanvas');
+                if (!canvas) return;
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                if (rect.width === 0) return;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                const ctx = canvas.getContext('2d');
+                ctx.scale(dpr, dpr);
+                ctx.clearRect(0, 0, rect.width, rect.height);
+
+                if (AppState.speeds.length < 2) {
+                    ctx.strokeStyle = '#334155';
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, rect.height / 2);
+                    ctx.lineTo(rect.width, rect.height / 2);
+                    ctx.stroke();
+                    return;
+                }
+
+                const maxS = Math.max(...AppState.speeds, 1.5);
+                ctx.strokeStyle = '#818cf8';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                AppState.speeds.forEach((s, i) => {
+                    const x = (i / (AppState.speeds.length - 1)) * rect.width;
+                    const y = rect.height - (s / maxS) * (rect.height - 8) - 4;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            }
+        };
+
+        // 通用 UI 状态更新工具
+        function setStatus(type, message) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            const banner = document.getElementById('statusBanner');
+
+            dot.className = 'w-2.5 h-2.5 rounded-full';
+            banner.className = 'mt-4 px-4 py-2.5 rounded-xl border flex items-center justify-between text-xs sm:text-sm transition-colors';
+
+            if (type === 'idle') {
+                dot.classList.add('bg-amber-400', 'animate-pulse');
+                banner.classList.add('bg-slate-50', 'border-slate-200/80');
+                text.className = 'text-slate-600 font-medium';
+            } else if (type === 'active') {
+                dot.classList.add('bg-indigo-500', 'animate-ping');
+                banner.classList.add('bg-indigo-50/70', 'border-indigo-200');
+                text.className = 'text-indigo-700 font-medium';
+            } else if (type === 'error') {
+                dot.classList.add('bg-rose-500');
+                banner.classList.add('bg-rose-50', 'border-rose-200');
+                text.className = 'text-rose-700 font-semibold';
+            } else if (type === 'success') {
+                dot.classList.add('bg-emerald-500');
+                banner.classList.add('bg-emerald-50', 'border-emerald-200');
+                text.className = 'text-emerald-700 font-semibold';
+            }
+            text.textContent = message;
+        }
+
+        function startTimer() {
+            if (AppState.startTime) return;
+            AppState.startTime = performance.now();
+            AppState.timerInterval = setInterval(() => {
+                const elapsed = ((performance.now() - AppState.startTime) / 1000).toFixed(2);
+                document.getElementById('timerText').textContent = `${elapsed}s`;
+            }, 50);
+        }
+
+        function stopTimer() {
+            clearInterval(AppState.timerInterval);
+            AppState.timerInterval = null;
+        }
+
+        function triggerCardShake() {
+            const card = document.getElementById('captchaCard');
+            card.classList.remove('animate-shake');
+            void card.offsetWidth; // 强制重绘
+            card.classList.add('animate-shake');
+        }
+
+        function handleVerificationSuccess(customMsg = '') {
+            if (AppState.isVerified) return;
+            AppState.isVerified = true;
+            stopTimer();
+            SoundFX.success();
+            const elapsed = AppState.startTime ? ((performance.now() - AppState.startTime) / 1000).toFixed(2) : '0.85';
+            const score = Telemetry.computeHumanScore();
+
+            setStatus('success', `验证通过！耗时 ${elapsed}s`);
+            document.getElementById('successDetailText').textContent =
+                customMsg || `总耗时 ${elapsed} 秒，自然拟人度评分 ${score}%，行为特征已通过安全校验。`;
+            document.getElementById('successOverlay').classList.remove('hidden');
+            launchConfetti();
+        }
+
+        // 礼花特效
+        function launchConfetti() {
+            const canvas = document.getElementById('confettiCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const colors = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
+            const particles = Array.from({ length: 65 }, () => ({
+                x: canvas.width / 2 + (Math.random() - 0.5) * 160,
+                y: canvas.height / 2,
+                vx: (Math.random() - 0.5) * 14,
+                vy: (Math.random() - 1) * 14 - 4,
+                size: Math.random() * 7 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rot: Math.random() * 360,
+                vRot: (Math.random() - 0.5) * 12
+            }));
+
+            let frame = 0;
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.35; // 重力
+                    p.rot += p.vRot;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                });
+                frame++;
+                if (frame < 95) requestAnimationFrame(animate);
+                else ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            animate();
+        }
+
+
+        /**
+         * ============================================================================
+         * 模式 1：经典拼图滑块 (Classic Jigsaw Puzzle Slider)
+         * ============================================================================
+         */
+        const PuzzleCaptcha = (() => {
+            const W = 360, H = 190;
+            const pieceSize = 46;
+            const tabR = 9;
+            let targetX = 220, targetY = 70;
+            let currentX = 12;
+            let isDragging = false;
+            let startClientX = 0;
+
+            const bgCanvas = document.getElementById('puzzleBgCanvas');
+            const pieceCanvas = document.getElementById('puzzlePieceCanvas');
+            const track = document.getElementById('sliderTrack1');
+            const thumb = document.getElementById('sliderThumb1');
+            const fill = document.getElementById('sliderFill1');
+            const text = document.getElementById('sliderText1');
+
+            // 绘制标准拼图轮廓路径（顶部凸起、右侧凸起）
+            function drawPuzzlePath(ctx, x, y, s, r) {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                // 顶边 + 凸起
+                ctx.lineTo(x + s / 2 - r, y);
+                ctx.arc(x + s / 2, y - r * 0.25, r, Math.PI * 0.85, Math.PI * 0.15, false);
+                ctx.lineTo(x + s, y);
+                // 右边 + 凸起
+                ctx.lineTo(x + s, y + s / 2 - r);
+                ctx.arc(x + s + r * 0.25, y + s / 2, r, Math.PI * 1.35, Math.PI * 0.65, false);
+                ctx.lineTo(x + s, y + s);
+                // 底边
+                ctx.lineTo(x, y + s);
+                // 左边内凹
+                ctx.lineTo(x, y + s / 2 + r);
+                ctx.arc(x + r * 0.25, y + s / 2, r, Math.PI * 0.65, Math.PI * 1.35, true);
+                ctx.closePath();
+            }
+
+            // 生成程序化矢量风景画背景（确保离线高清不裂图）
+            function drawScenicArtwork(ctx) {
+                const palettes = [
+                    ['#1e1b4b', '#312e81', '#6366f1', '#f59e0b', '#fbbf24'],
+                    ['#064e3b', '#047857', '#10b981', '#38bdf8', '#f472b6'],
+                    ['#4c1d95', '#7c3aed', '#ec4899', '#fb923c', '#fef08a']
+                ];
+                const pal = palettes[Math.floor(Math.random() * palettes.length)];
+
+                // 渐变天空
+                const grad = ctx.createLinearGradient(0, 0, W, H);
+                grad.addColorStop(0, pal[0]);
+                grad.addColorStop(0.55, pal[1]);
+                grad.addColorStop(1, pal[2]);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, W, H);
+
+                // 装饰星球/太阳
+                const sunX = 50 + Math.random() * 240;
+                const sunY = 35 + Math.random() * 45;
+                ctx.fillStyle = pal[4];
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 22, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 随机几何山峦与波浪
+                for (let layer = 0; layer < 3; layer++) {
+                    ctx.fillStyle = layer === 0 ? 'rgba(255,255,255,0.12)' : (layer === 1 ? 'rgba(15,23,42,0.35)' : 'rgba(15,23,42,0.65)');
+                    ctx.beginPath();
+                    ctx.moveTo(0, H);
+                    const baseH = 95 + layer * 28;
+                    for (let x = 0; x <= W; x += 20) {
+                        const y = baseH + Math.sin(x * 0.02 + layer * 2) * 18 + Math.cos(x * 0.045) * 10;
+                        ctx.lineTo(x, y);
+                    }
+                    ctx.lineTo(W, H);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 几何装饰网格点
+                ctx.fillStyle = 'rgba(255,255,255,0.28)';
+                for (let i = 0; i < 18; i++) {
+                    ctx.beginPath();
+                    ctx.arc((i * 47) % W, (i * 29) % (H - 40), 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function init() {
+                bgCanvas.width = W;
+                bgCanvas.height = H;
+                pieceCanvas.width = W;
+                pieceCanvas.height = H;
+
+                const bgCtx = bgCanvas.getContext('2d');
+                const pCtx = pieceCanvas.getContext('2d');
+
+                // 随机目标缺口坐标
+                targetX = Math.floor(145 + Math.random() * (W - 215));
+                targetY = Math.floor(28 + Math.random() * (H - 95));
+                currentX = 12;
+
+                // 1. 绘制原图
+                drawScenicArtwork(bgCtx);
+
+                // 2. 提取拼图块图像到 pieceCanvas（绘制在初始 X=12 处）
+                pCtx.clearRect(0, 0, W, H);
+                pCtx.save();
+                drawPuzzlePath(pCtx, currentX, targetY, pieceSize, tabR);
+                pCtx.clip();
+                // 将原图对应 targetX 区域平移绘制到 currentX
+                pCtx.drawImage(bgCanvas, targetX - currentX, 0);
+                pCtx.restore();
+
+                // 拼图块亮白描边
+                pCtx.save();
+                drawPuzzlePath(pCtx, currentX, targetY, pieceSize, tabR);
+                pCtx.strokeStyle = 'rgba(255,255,255,0.9)';
+                pCtx.lineWidth = 2;
+                pCtx.stroke();
+                pCtx.restore();
+
+                // 3. 在背景画布上挖出暗色缺口
+                bgCtx.save();
+                drawPuzzlePath(bgCtx, targetX, targetY, pieceSize, tabR);
+                bgCtx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+                bgCtx.fill();
+                bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+                bgCtx.lineWidth = 1.5;
+                bgCtx.stroke();
+                bgCtx.restore();
+
+                // 重置滑块 UI
+                updateSliderUI(0);
+                text.style.opacity = '1';
+            }
+
+            function updateSliderUI(offsetPx) {
+                const maxSlide = track.clientWidth - thumb.clientWidth;
+                const clamped = Math.max(0, Math.min(offsetPx, maxSlide));
+                const ratio = maxSlide > 0 ? clamped / maxSlide : 0;
+
+                thumb.style.transform = `translateX(${clamped}px)`;
+                fill.style.width = `${clamped + thumb.clientWidth / 2}px`;
+
+                // 同步移动拼图画布
+                const maxCanvasMove = W - pieceSize - tabR - 14;
+                const pieceOffset = ratio * maxCanvasMove;
+                pieceCanvas.style.transform = `translateX(${pieceOffset}px)`;
+                return currentX + pieceOffset;
+            }
+
+            function onStart(clientX, clientY) {
+                if (AppState.isVerified || AppState.currentMode !== 1) return;
+                isDragging = true;
+                startClientX = clientX;
+                startTimer();
+                Telemetry.record(clientX, clientY);
+                setStatus('active', '正在拖动拼图块...');
+                text.style.opacity = '0.25';
+            }
+
+            function onMove(clientX, clientY) {
+                if (!isDragging) return;
+                Telemetry.record(clientX, clientY);
+                const dx = clientX - startClientX;
+                updateSliderUI(dx);
+            }
+
+            function onEnd() {
+                if (!isDragging) return;
+                isDragging = false;
+                const currentTransform = new DOMMatrix(getComputedStyle(thumb).transform).m41;
+                const finalPieceX = updateSliderUI(currentTransform);
+                const diff = Math.abs(finalPieceX - targetX);
+
+                if (diff <= 6.5) {
+                    // 磁吸对齐
+                    pieceCanvas.style.transform = `translateX(${targetX - currentX}px)`;
+                    handleVerificationSuccess(`缺口对齐误差仅 ${diff.toFixed(1)}px，轨迹曲线符合自然人特征。`);
+                } else {
+                    SoundFX.error();
+                    triggerCardShake();
+                    setStatus('error', `未对齐（偏差 ${Math.round(diff)}px），请重试`);
+                    // 平滑弹回
+                    thumb.style.transition = 'transform 0.3s ease';
+                    pieceCanvas.style.transition = 'transform 0.3s ease';
+                    fill.style.transition = 'width 0.3s ease';
+                    updateSliderUI(0);
+                    setTimeout(() => {
+                        thumb.style.transition = '';
+                        pieceCanvas.style.transition = '';
+                        fill.style.transition = '';
+                        text.style.opacity = '1';
+                    }, 310);
+                }
+            }
+
+            // 绑定事件
+            thumb.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+            window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onEnd);
+
+            thumb.addEventListener('touchstart', e => {
+                e.preventDefault();
+                onStart(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: false });
+            window.addEventListener('touchmove', e => {
+                if (isDragging) onMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', onEnd);
+
+            return { init };
+        })();
+
+
+        /**
+         * ============================================================================
+         * 模式 2：旋转角度对齐 (Rotation Alignment Drag)
+         * ============================================================================
+         */
+        const RotationCaptcha = (() => {
+            const canvas = document.getElementById('rotateCanvas');
+            const track = document.getElementById('sliderTrack2');
+            const thumb = document.getElementById('sliderThumb2');
+            const fill = document.getElementById('sliderFill2');
+            const text = document.getElementById('sliderText2');
+
+            let initialAngle = 120; // 初始偏转角 (deg)
+            let currentAngle = 120;
+            let isDragging = false;
+            let startClientX = 0;
+
+            function drawRocketIllustration(angleDeg) {
+                const size = 240;
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const cx = size / 2, cy = size / 2;
+
+                ctx.clearRect(0, 0, size, size);
+
+                // 背景星空圆盘
+                const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cx);
+                bgGrad.addColorStop(0, '#312e81');
+                bgGrad.addColorStop(1, '#0f172a');
+                ctx.fillStyle = bgGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, cx, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate((angleDeg * Math.PI) / 180);
+
+                // 辅助十字准星线
+                ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, -cx + 10); ctx.lineTo(0, cx - 10);
+                ctx.moveTo(-cx + 10, 0); ctx.lineTo(cx - 10, 0);
+                ctx.stroke();
+
+                // 装饰星星
+                ctx.fillStyle = '#fde047';
+                [[-55, -45], [58, -30], [-48, 50], [52, 48]].forEach(([sx, sy]) => {
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // 火箭尾焰
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(-12, 42);
+                ctx.lineTo(0, 74);
+                ctx.lineTo(12, 42);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.moveTo(-6, 42);
+                ctx.lineTo(0, 60);
+                ctx.lineTo(6, 42);
+                ctx.closePath();
+                ctx.fill();
+
+                // 火箭左右侧翼
+                ctx.fillStyle = '#e11d48';
+                ctx.beginPath();
+                ctx.moveTo(-18, 18); ctx.lineTo(-36, 45); ctx.lineTo(-16, 40);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(18, 18); ctx.lineTo(36, 45); ctx.lineTo(16, 40);
+                ctx.closePath();
+                ctx.fill();
+
+                // 火箭主体机身
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.ellipse(0, 5, 22, 44, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 火箭红色鼻锥（指向正上方 0°）
+                ctx.fillStyle = '#e11d48';
+                ctx.beginPath();
+                ctx.moveTo(0, -56);
+                ctx.quadraticCurveTo(18, -30, 19, -18);
+                ctx.lineTo(-19, -18);
+                ctx.quadraticCurveTo(-18, -30, 0, -56);
+                ctx.closePath();
+                ctx.fill();
+
+                // 舷窗
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(0, 2, 10, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            function init() {
+                // 随机生成 45° ~ 315° 之间的偏转角
+                initialAngle = Math.floor(45 + Math.random() * 270);
+                currentAngle = initialAngle;
+                drawRocketIllustration(currentAngle);
+                updateSlider(0);
+                text.style.opacity = '1';
+            }
+
+            function updateSlider(offsetPx) {
+                const maxSlide = track.clientWidth - thumb.clientWidth;
+                const clamped = Math.max(0, Math.min(offsetPx, maxSlide));
+                const ratio = maxSlide > 0 ? clamped / maxSlide : 0;
+
+                thumb.style.transform = `translateX(${clamped}px)`;
+                fill.style.width = `${clamped + thumb.clientWidth / 2}px`;
+
+                // 滑动全长对应旋转 360°
+                currentAngle = (initialAngle + ratio * 360) % 360;
+                drawRocketIllustration(currentAngle);
+            }
+
+            function onStart(clientX, clientY) {
+                if (AppState.isVerified || AppState.currentMode !== 2) return;
+                isDragging = true;
+                startClientX = clientX;
+                startTimer();
+                Telemetry.record(clientX, clientY);
+                setStatus('active', '正在调整旋转角度...');
+                text.style.opacity = '0.25';
+            }
+
+            function onMove(clientX, clientY) {
+                if (!isDragging) return;
+                Telemetry.record(clientX, clientY);
+                updateSlider(clientX - startClientX);
+            }
+
+            function onEnd() {
+                if (!isDragging) return;
+                isDragging = false;
+                // 计算距离 0° (或 360°) 的最小角度误差
+                const normalized = ((currentAngle % 360) + 360) % 360;
+                const diff = Math.min(normalized, 360 - normalized);
+
+                if (diff <= 9) {
+                    drawRocketIllustration(0);
+                    handleVerificationSuccess(`角度精准对齐（误差 ${diff.toFixed(1)}°），方向判断正确！`);
+                } else {
+                    SoundFX.error();
+                    triggerCardShake();
+                    setStatus('error', `未对齐正上方（偏差 ${Math.round(diff)}°），请重试`);
+                    thumb.style.transition = 'transform 0.3s ease';
+                    fill.style.transition = 'width 0.3s ease';
+                    updateSlider(0);
+                    setTimeout(() => {
+                        thumb.style.transition = '';
+                        fill.style.transition = '';
+                        text.style.opacity = '1';
+                    }, 310);
+                }
+            }
+
+            thumb.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+            window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onEnd);
+
+            thumb.addEventListener('touchstart', e => {
+                e.preventDefault();
+                onStart(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: false });
+            window.addEventListener('touchmove', e => {
+                if (isDragging) onMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', onEnd);
+
+            return { init };
+        })();
+
+
+        /**
+         * ============================================================================
+         * 模式 3：星际轨道避障拖拽 (Path / Obstacle Maze Drag)
+         * ============================================================================
+         */
+        const MazeCaptcha = (() => {
+            const canvas = document.getElementById('mazeCanvas');
+            const progressBadge = document.getElementById('mazeProgressBadge');
+            const W = 380, H = 220;
+            const corridorHalfWidth = 28; // 安全通道半宽
+            const playerRadius = 11;
+
+            let waveFreq = 0.022;
+            let waveAmp = 42;
+            let wavePhase = 0;
+            let player = { x: 36, y: H / 2 };
+            let goal = { x: W - 36, y: H / 2 };
+            let isDragging = false;
+            let animId = null;
+            let obstaclePhase = 0;
+
+            // 计算指定 x 处安全通道的中心 Y 坐标
+            function getPathCenterY(x) {
+                return H / 2 + Math.sin(x * waveFreq + wavePhase) * waveAmp;
+            }
+
+            function init() {
+                canvas.width = W;
+                canvas.height = H;
+                waveFreq = 0.018 + Math.random() * 0.008;
+                waveAmp = 34 + Math.random() * 16;
+                wavePhase = Math.random() * Math.PI * 2;
+                resetPlayerPosition();
+
+                if (animId) cancelAnimationFrame(animId);
+                loop();
+            }
+
+            function resetPlayerPosition() {
+                isDragging = false;
+                player.x = 34;
+                player.y = getPathCenterY(player.x);
+                goal.x = W - 34;
+                goal.y = getPathCenterY(goal.x);
+                progressBadge.textContent = '进度: 0%';
+            }
+
+            // 获取动态巡逻障碍物位置
+            function getObstacles() {
+                const obs1X = W * 0.42;
+                const obs1BaseY = getPathCenterY(obs1X);
+                const obs1Y = obs1BaseY + Math.sin(obstaclePhase) * 24;
+
+                const obs2X = W * 0.68;
+                const obs2BaseY = getPathCenterY(obs2X);
+                const obs2Y = obs2BaseY - Math.cos(obstaclePhase * 1.15) * 24;
+
+                return [
+                    { x: obs1X, y: obs1Y, r: 8 },
+                    { x: obs2X, y: obs2Y, r: 8 }
+                ];
+            }
+
+            function draw() {
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, W, H);
+
+                // 1. 深空背景
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, W, H);
+
+                // 2. 绘制安全飞行通道（先画红色危险边界，再画内部深蓝通道）
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                // 红色外边界
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = (corridorHalfWidth + 4) * 2;
+                ctx.beginPath();
+                for (let x = 30; x <= W - 30; x += 5) {
+                    const y = getPathCenterY(x);
+                    if (x === 30) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // 蓝色安全内道
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = corridorHalfWidth * 2;
+                ctx.stroke();
+
+                // 中心虚线导航轨
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 6]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 3. 绘制绿色终点传送门
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+                ctx.beginPath();
+                ctx.arc(goal.x, goal.y, 20, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#10b981';
+                ctx.beginPath();
+                ctx.arc(goal.x, goal.y, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('终点', goal.x, goal.y);
+
+                // 4. 绘制巡逻激光红球
+                const obstacles = getObstacles();
+                obstacles.forEach(ob => {
+                    ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+                    ctx.beginPath();
+                    ctx.arc(ob.x, ob.y, ob.r + 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(ob.x, ob.y, ob.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // 5. 绘制玩家发光飞船球
+                ctx.fillStyle = isDragging ? 'rgba(56, 189, 248, 0.4)' : 'rgba(99, 102, 241, 0.35)';
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, playerRadius + 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, playerRadius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            function loop() {
+                if (AppState.currentMode === 3 && !AppState.isVerified) {
+                    obstaclePhase += 0.045;
+                    draw();
+                    // 如果正在拖拽，也需实时检测动态障碍物碰撞
+                    if (isDragging) checkCollisions();
+                }
+                animId = requestAnimationFrame(loop);
+            }
+
+            function getCanvasCoords(clientX, clientY) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    x: ((clientX - rect.left) / rect.width) * W,
+                    y: ((clientY - rect.top) / rect.height) * H
+                };
+            }
+
+            function checkCollisions() {
+                // 1. 检测是否到达终点
+                if (Math.hypot(player.x - goal.x, player.y - goal.y) <= 18) {
+                    isDragging = false;
+                    progressBadge.textContent = '进度: 100%';
+                    handleVerificationSuccess('成功穿越星际弯曲轨道并躲避全部动态激光！');
+                    return;
+                }
+
+                // 2. 检测是否触碰红墙边界
+                const centerY = getPathCenterY(player.x);
+                const distFromCenter = Math.abs(player.y - centerY);
+                if (player.x < 16 || player.x > W - 16 || distFromCenter > corridorHalfWidth - playerRadius + 3) {
+                    failMaze('触碰到红色高压边界，飞船已重置！');
+                    return;
+                }
+
+                // 3. 检测是否撞上动态巡逻红球
+                const obstacles = getObstacles();
+                for (const ob of obstacles) {
+                    if (Math.hypot(player.x - ob.x, player.y - ob.y) < playerRadius + ob.r - 1) {
+                        failMaze('撞上巡逻能量球，飞船已重置！');
+                        return;
+                    }
+                }
+            }
+
+            function failMaze(reason) {
+                isDragging = false;
+                SoundFX.error();
+                triggerCardShake();
+                setStatus('error', reason);
+                resetPlayerPosition();
+                draw();
+            }
+
+            function onStart(clientX, clientY) {
+                if (AppState.isVerified || AppState.currentMode !== 3) return;
+                const pos = getCanvasCoords(clientX, clientY);
+                // 必须点击在飞船附近才能开始拖拽（防止瞬移作弊）
+                if (Math.hypot(pos.x - player.x, pos.y - player.y) <= 28) {
+                    isDragging = true;
+                    startTimer();
+                    SoundFX.pop();
+                    Telemetry.record(clientX, clientY);
+                    setStatus('active', '小心驾驶！保持在蓝色通道内...');
+                }
+            }
+
+            function onMove(clientX, clientY) {
+                if (!isDragging) return;
+                Telemetry.record(clientX, clientY);
+                const pos = getCanvasCoords(clientX, clientY);
+                player.x = pos.x;
+                player.y = pos.y;
+
+                const pct = Math.max(0, Math.min(100, Math.round(((player.x - 34) / (goal.x - 34)) * 100)));
+                progressBadge.textContent = `进度: ${pct}%`;
+                checkCollisions();
+            }
+
+            function onEnd() {
+                if (!isDragging) return;
+                isDragging = false;
+                if (!AppState.isVerified) {
+                    setStatus('idle', '中途松手，请按住飞船继续或重新开始');
+                    resetPlayerPosition();
+                    draw();
+                }
+            }
+
+            canvas.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+            window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onEnd);
+
+            canvas.addEventListener('touchstart', e => {
+                e.preventDefault();
+                onStart(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: false });
+            window.addEventListener('touchmove', e => {
+                if (isDragging) onMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', onEnd);
+
+            return { init };
+        })();
+
+
+        /**
+         * ============================================================================
+         * 模式 4：垃圾分类语义拖拽 (Semantic Category Drag-and-Drop)
+         * ============================================================================
+         */
+        const TrashCaptcha = (() => {
+            const ITEM_BANK = [
+                { id: 'banana', icon: '🍌', name: '香蕉皮', type: 'organic' },
+                { id: 'apple', icon: '🍎', name: '吃剩苹果核', type: 'organic' },
+                { id: 'fish', icon: '🐟', name: '鱼骨剩饭', type: 'organic' },
+                { id: 'bottle', icon: '🧴', name: '空塑料瓶', type: 'recyclable' },
+                { id: 'newspaper', icon: '📰', name: '旧报纸杂志', type: 'recyclable' },
+                { id: 'can', icon: '🥫', name: '易拉罐', type: 'recyclable' },
+                { id: 'battery', icon: '🔋', name: '废旧干电池', type: 'hazardous' },
+                { id: 'pill', icon: '💊', name: '过期药品', type: 'hazardous' },
+                { id: 'bulb', icon: '💡', name: '废荧光灯管', type: 'hazardous' }
+            ];
+
+            const poolEl = document.getElementById('trashItemsPool');
+            const bins = document.querySelectorAll('.trash-bin');
+            let remainingCount = 0;
+            let binCounts = { recyclable: 0, organic: 0, hazardous: 0 };
+
+            // 触摸/鼠标通用自定义拖拽状态
+            let activeCard = null;
+            let cloneGhost = null;
+
+            function init() {
+                poolEl.innerHTML = '';
+                binCounts = { recyclable: 0, organic: 0, hazardous: 0 };
+                updateBinUI();
+
+                // 随机挑选 4 个物品
+                const shuffled = [...ITEM_BANK].sort(() => Math.random() - 0.5).slice(0, 4);
+                remainingCount = shuffled.length;
+
+                shuffled.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'trash-card px-3.5 py-2.5 bg-white rounded-xl shadow-sm border border-slate-200 flex items-center gap-2 cursor-grab active:cursor-grabbing hover:border-indigo-400 hover:shadow transition-all select-none';
+                    card.dataset.type = item.type;
+                    card.dataset.name = item.name;
+                    card.innerHTML = `<span class="text-xl">${item.icon}</span><span class="text-xs sm:text-sm font-semibold text-slate-700">${item.name}</span>`;
+
+                    // 绑定统一指针按下事件
+                    card.addEventListener('mousedown', e => startDrag(e, card, e.clientX, e.clientY));
+                    card.addEventListener('touchstart', e => {
+                        e.preventDefault();
+                        startDrag(e, card, e.touches[0].clientX, e.touches[0].clientY);
+                    }, { passive: false });
+
+                    poolEl.appendChild(card);
+                });
+            }
+
+            function updateBinUI() {
+                bins.forEach(bin => {
+                    const type = bin.dataset.bin;
+                    bin.querySelector('.bin-count').textContent = `已投: ${binCounts[type]}`;
+                });
+            }
+
+            function startDrag(e, card, clientX, clientY) {
+                if (AppState.isVerified || AppState.currentMode !== 4) return;
+                startTimer();
+                SoundFX.pop();
+                Telemetry.record(clientX, clientY);
+                setStatus('active', `正在分类：${card.dataset.name}...`);
+
+                activeCard = card;
+                card.style.opacity = '0.35';
+
+                // 创建跟随手指/鼠标的悬浮替身
+                cloneGhost = card.cloneNode(true);
+                cloneGhost.style.position = 'fixed';
+                cloneGhost.style.zIndex = '9999';
+                cloneGhost.style.pointerEvents = 'none';
+                cloneGhost.style.opacity = '0.95';
+                cloneGhost.style.transform = 'scale(1.08) rotate(3deg)';
+                cloneGhost.style.boxShadow = '0 12px 24px rgba(0,0,0,0.18)';
+                document.body.appendChild(cloneGhost);
+
+                moveGhost(clientX, clientY);
+            }
+
+            function moveGhost(clientX, clientY) {
+                if (!cloneGhost) return;
+                Telemetry.record(clientX, clientY);
+                const rect = cloneGhost.getBoundingClientRect();
+                cloneGhost.style.left = `${clientX - rect.width / 2}px`;
+                cloneGhost.style.top = `${clientY - rect.height / 2}px`;
+
+                // 高亮悬停的垃圾桶
+                bins.forEach(bin => {
+                    const bRect = bin.getBoundingClientRect();
+                    const isOver = clientX >= bRect.left && clientX <= bRect.right && clientY >= bRect.top && clientY <= bRect.bottom;
+                    bin.classList.toggle('scale-105', isOver);
+                    bin.classList.toggle('ring-4', isOver);
+                    bin.classList.toggle('ring-indigo-300', isOver);
+                });
+            }
+
+            function endDrag(clientX, clientY) {
+                if (!activeCard || !cloneGhost) return;
+
+                let droppedBin = null;
+                bins.forEach(bin => {
+                    bin.classList.remove('scale-105', 'ring-4', 'ring-indigo-300');
+                    const bRect = bin.getBoundingClientRect();
+                    if (clientX >= bRect.left && clientX <= bRect.right && clientY >= bRect.top && clientY <= bRect.bottom) {
+                        droppedBin = bin;
+                    }
+                });
+
+                if (droppedBin) {
+                    const targetType = droppedBin.dataset.bin;
+                    const itemType = activeCard.dataset.type;
+                    const itemName = activeCard.dataset.name;
+
+                    if (targetType === itemType) {
+                        SoundFX.snap();
+                        activeCard.remove();
+                        binCounts[targetType]++;
+                        updateBinUI();
+                        remainingCount--;
+                        setStatus('active', `正确！“${itemName}”已投入对应垃圾桶（剩余 ${remainingCount} 个）`);
+
+                        if (remainingCount === 0) {
+                            handleVerificationSuccess('4 项生活垃圾全部精准分类，语义认知校验通过！');
+                        }
+                    } else {
+                        SoundFX.error();
+                        triggerCardShake();
+                        activeCard.style.opacity = '1';
+                        setStatus('error', `分类错误！“${itemName}”不属于该垃圾桶`);
+                    }
+                } else {
+                    activeCard.style.opacity = '1';
+                    setStatus('idle', '请将物品拖入下方的分类垃圾桶中');
+                }
+
+                cloneGhost.remove();
+                cloneGhost = null;
+                activeCard = null;
+            }
+
+            window.addEventListener('mousemove', e => {
+                if (activeCard) moveGhost(e.clientX, e.clientY);
+            });
+            window.addEventListener('mouseup', e => {
+                if (activeCard) endDrag(e.clientX, e.clientY);
+            });
+            window.addEventListener('touchmove', e => {
+                if (activeCard) moveGhost(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', e => {
+                if (activeCard) endDrag(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            });
+
+            return { init };
+        })();
+
+
+        /**
+         * ============================================================================
+         * 模式 5：物理天平配重拖拽 (Physics Balance Scale Drag)
+         * ============================================================================
+         */
+        const ScaleCaptcha = (() => {
+            const beamEl = document.getElementById('scaleBeam');
+            const leftPanEl = document.getElementById('leftPan');
+            const rightPanEl = document.getElementById('rightPan');
+            const rightDropZone = document.getElementById('rightPanDropZone');
+            const rightWeightsContainer = document.getElementById('rightPanWeights');
+            const warehouseEl = document.getElementById('weightsWarehouse');
+
+            const leftWeightDisplay = document.getElementById('leftWeightDisplay');
+            const leftBlockLabel = document.getElementById('leftBlockLabel');
+            const rightWeightDisplay = document.getElementById('rightWeightDisplay');
+            const angleTag = document.getElementById('balanceAngleTag');
+
+            let targetWeight = 15;
+            let placedWeights = []; // 存放已放到右盘的砝码对象 { id, weight, color }
+            let availableWeights = [];
+            let activeDragItem = null;
+            let dragGhost = null;
+
+            const COLORS = [
+                'from-indigo-500 to-indigo-600 border-indigo-700',
+                'from-emerald-500 to-emerald-600 border-emerald-700',
+                'from-sky-500 to-sky-600 border-sky-700',
+                'from-purple-500 to-purple-600 border-purple-700',
+                'from-rose-500 to-rose-600 border-rose-700'
+            ];
+
+            function init() {
+                placedWeights = [];
+                // 生成 5 个候选砝码，保证至少有一个子集之和等于 targetWeight
+                const pool = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+                const picked = pool.sort(() => Math.random() - 0.5).slice(0, 5).sort((a, b) => a - b);
+
+                // 随机挑 2 或 3 个砝码之和作为左侧目标重量
+                const subsetCount = Math.random() > 0.45 ? 2 : 3;
+                const subset = [...picked].sort(() => Math.random() - 0.5).slice(0, subsetCount);
+                targetWeight = subset.reduce((sum, w) => sum + w, 0);
+
+                availableWeights = picked.map((w, idx) => ({
+                    id: `w_${idx}_${Date.now()}`,
+                    weight: w,
+                    color: COLORS[idx % COLORS.length],
+                    used: false
+                }));
+
+                leftWeightDisplay.textContent = targetWeight;
+                leftBlockLabel.textContent = `${targetWeight}kg`;
+                renderWarehouse();
+                renderRightPan();
+                updatePhysicsTilt(false);
+            }
+
+            function renderWarehouse() {
+                warehouseEl.innerHTML = '';
+                availableWeights.forEach(item => {
+                    if (item.used) return;
+                    const btn = document.createElement('div');
+                    btn.className = `w-12 h-11 rounded-t-xl rounded-b-md bg-gradient-to-b ${item.color} border text-white font-bold text-xs flex flex-col items-center justify-center shadow cursor-grab active:cursor-grabbing hover:scale-105 transition-transform select-none`;
+                    btn.innerHTML = `<div class="w-3.5 h-1 bg-white/40 rounded-full mb-0.5"></div><span>${item.weight}kg</span>`;
+
+                    btn.addEventListener('mousedown', e => startDrag(item, e.clientX, e.clientY));
+                    btn.addEventListener('touchstart', e => {
+                        e.preventDefault();
+                        startDrag(item, e.touches[0].clientX, e.touches[0].clientY);
+                    }, { passive: false });
+
+                    warehouseEl.appendChild(btn);
+                });
+            }
+
+            function renderRightPan() {
+                rightWeightsContainer.innerHTML = '';
+                placedWeights.forEach(item => {
+                    const chip = document.createElement('button');
+                    chip.title = '点击取下该砝码';
+                    chip.className = `px-1.5 py-1 rounded bg-gradient-to-b ${item.color} border text-white font-bold text-[10px] shadow-sm pointer-events-auto hover:opacity-85 active:scale-90 transition`;
+                    chip.textContent = `${item.weight}kg`;
+                    chip.addEventListener('click', () => {
+                        if (AppState.isVerified) return;
+                        SoundFX.pop();
+                        item.used = false;
+                        placedWeights = placedWeights.filter(w => w.id !== item.id);
+                        renderWarehouse();
+                        renderRightPan();
+                        updatePhysicsTilt(true);
+                    });
+                    rightWeightsContainer.appendChild(chip);
+                });
+            }
+
+            function updatePhysicsTilt(checkPass = true) {
+                const rightTotal = placedWeights.reduce((sum, w) => sum + w.weight, 0);
+                rightWeightDisplay.textContent = rightTotal;
+
+                // 计算力矩倾角：左侧重则逆时针倾斜（负角度），右侧重则顺时针倾斜（正角度）
+                const diff = rightTotal - targetWeight;
+                const angleDeg = Math.max(-18, Math.min(18, diff * 1.45));
+
+                beamEl.style.transform = `rotate(${angleDeg}deg)`;
+                // 托盘反向旋转以保持垂直悬挂物理效果
+                leftPanEl.style.transform = `rotate(${-angleDeg}deg)`;
+                rightPanEl.style.transform = `rotate(${-angleDeg}deg)`;
+
+                if (diff === 0) {
+                    angleTag.textContent = '⚖️ 完美平衡 0.0°';
+                    angleTag.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 font-bold';
+                    if (checkPass) {
+                        setTimeout(() => {
+                            handleVerificationSuccess(`左右托盘均达 ${targetWeight}kg，天平力矩完美归零！`);
+                        }, 420);
+                    }
+                } else if (diff < 0) {
+                    angleTag.textContent = `↙ 左侧偏重 (${Math.abs(diff)}kg)`;
+                    angleTag.className = 'px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-medium';
+                    if (checkPass) setStatus('active', `还差 ${Math.abs(diff)}kg 即可平衡`);
+                } else {
+                    angleTag.textContent = `↘ 右侧过重 (+${diff}kg)`;
+                    angleTag.className = 'px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-medium';
+                    if (checkPass) {
+                        SoundFX.error();
+                        setStatus('error', `右侧超重 ${diff}kg！点击托盘上的砝码可取下`);
+                    }
+                }
+            }
+
+            function startDrag(item, clientX, clientY) {
+                if (AppState.isVerified || AppState.currentMode !== 5) return;
+                startTimer();
+                SoundFX.pop();
+                Telemetry.record(clientX, clientY);
+                activeDragItem = item;
+
+                dragGhost = document.createElement('div');
+                dragGhost.className = `w-12 h-11 rounded-t-xl rounded-b-md bg-gradient-to-b ${item.color} border text-white font-bold text-xs flex flex-col items-center justify-center shadow-xl pointer-events-none`;
+                dragGhost.style.position = 'fixed';
+                dragGhost.style.zIndex = '9999';
+                dragGhost.innerHTML = `<span>${item.weight}kg</span>`;
+                document.body.appendChild(dragGhost);
+                moveGhost(clientX, clientY);
+            }
+
+            function moveGhost(clientX, clientY) {
+                if (!dragGhost) return;
+                Telemetry.record(clientX, clientY);
+                dragGhost.style.left = `${clientX - 24}px`;
+                dragGhost.style.top = `${clientY - 22}px`;
+
+                // 检测是否靠近右侧托盘区域
+                const panRect = rightPanEl.getBoundingClientRect();
+                const isNear = clientX >= panRect.left - 35 && clientX <= panRect.right + 35 &&
+                               clientY >= panRect.top - 45 && clientY <= panRect.bottom + 35;
+                rightDropZone.classList.toggle('ring-indigo-400', isNear);
+                rightDropZone.classList.toggle('scale-110', isNear);
+            }
+
+            function endDrag(clientX, clientY) {
+                if (!activeDragItem || !dragGhost) return;
+                rightDropZone.classList.remove('ring-indigo-400', 'scale-110');
+
+                const panRect = rightPanEl.getBoundingClientRect();
+                const isDroppedOnPan = clientX >= panRect.left - 45 && clientX <= panRect.right + 45 &&
+                                       clientY >= panRect.top - 60 && clientY <= panRect.bottom + 45;
+
+                if (isDroppedOnPan) {
+                    SoundFX.snap();
+                    activeDragItem.used = true;
+                    placedWeights.push(activeDragItem);
+                    renderWarehouse();
+                    renderRightPan();
+                    updatePhysicsTilt(true);
+                }
+
+                dragGhost.remove();
+                dragGhost = null;
+                activeDragItem = null;
+            }
+
+            window.addEventListener('mousemove', e => {
+                if (activeDragItem) moveGhost(e.clientX, e.clientY);
+            });
+            window.addEventListener('mouseup', e => {
+                if (activeDragItem) endDrag(e.clientX, e.clientY);
+            });
+            window.addEventListener('touchmove', e => {
+                if (activeDragItem) moveGhost(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', e => {
+                if (activeDragItem) endDrag(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            });
+
+            return { init };
+        })();
+
+
+        /**
+         * ============================================================================
+         * 模式切换与全局控制中心
+         * ============================================================================
+         */
+        function switchMode(modeNum) {
+            AppState.currentMode = modeNum;
+            AppState.isVerified = false;
+            AppState.startTime = 0;
+            stopTimer();
+            document.getElementById('timerText').textContent = '0.00s';
+            document.getElementById('successOverlay').classList.add('hidden');
+            Telemetry.reset();
+
+            // 更新导航标签样式
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const isSelected = Number(btn.dataset.mode) === modeNum;
+                if (isSelected) {
+                    btn.className = 'tab-btn active flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-md ' + (modeNum === 5 ? 'col-span-2 sm:col-span-1' : '');
+                } else {
+                    btn.className = 'tab-btn flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-600 hover:bg-indigo-50 ' + (Number(btn.dataset.mode) === 5 ? 'col-span-2 sm:col-span-1' : '');
+                }
+            });
+
+            // 切换视图可见性
+            for (let i = 1; i <= 5; i++) {
+                const view = document.getElementById(`mode${i}View`);
+                if (view) view.classList.toggle('hidden', i !== modeNum);
+            }
+
+            // 更新说明文案与安全原理面板
+            const meta = MODE_METADATA[modeNum];
+            document.getElementById('captchaBadge').textContent = meta.badge;
+            document.getElementById('captchaTitle').textContent = meta.title;
+            document.getElementById('captchaInstruction').textContent = meta.instruction;
+            document.getElementById('infoTitle').textContent = meta.infoTitle;
+            document.getElementById('infoDesc').textContent = meta.infoDesc;
+
+            const tagsContainer = document.getElementById('infoTags');
+            tagsContainer.innerHTML = meta.tags.map(t =>
+                `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium">${t}</span>`
+            ).join('');
+
+            setStatus('idle', '等待操作中...');
+
+            // 初始化对应验证模块
+            if (modeNum === 1) PuzzleCaptcha.init();
+            else if (modeNum === 2) RotationCaptcha.init();
+            else if (modeNum === 3) MazeCaptcha.init();
+            else if (modeNum === 4) TrashCaptcha.init();
+            else if (modeNum === 5) ScaleCaptcha.init();
+        }
+
+        // 页面加载与按钮事件绑定
+        window.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    SoundFX.pop();
+                    switchMode(Number(btn.dataset.mode));
+                });
+            });
+
+            document.getElementById('resetCaptchaBtn').addEventListener('click', () => {
+                SoundFX.pop();
+                switchMode(AppState.currentMode);
+            });
+
+            document.getElementById('playAgainBtn').addEventListener('click', () => {
+                SoundFX.pop();
+                switchMode(AppState.currentMode);
+            });
+
+            const soundBtn = document.getElementById('soundToggleBtn');
+            soundBtn.addEventListener('click', () => {
+                AppState.soundEnabled = !AppState.soundEnabled;
+                soundBtn.textContent = AppState.soundEnabled ? '🔊' : '🔇';
+                if (AppState.soundEnabled) SoundFX.pop();
+            });
+
+            // 默认启动模式 1
+            switchMode(1);
+        });
+    </script>
+</body>
+</html>
