@@ -999,18 +999,52 @@
         // 初始化加载账号列表
         loadFreeAccounts();
 
-        // 获取当前登录用户名（与 index.html 同源共享 localStorage）
-        function getLoginUsername() {
+        // 登录态解码（与 index.html 保持一致）：新版只把混淆后的 p_token 落盘，明文 userInfo 不落盘
+        const LOGIN_OBF_KEY = 'PHANTOM_LOGIN_OBF_KEY_2024';
+        function deobfuscateLoginToken(b64) {
             try {
-                const u = JSON.parse(localStorage.getItem('userInfo') || 'null');
-                return (u && u.username) ? u.username : '未登录用户';
-            } catch (e) { return '未登录用户'; }
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const key = new TextEncoder().encode(LOGIN_OBF_KEY);
+                const out = new Uint8Array(bytes.length);
+                for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ key[i % key.length];
+                return new TextDecoder().decode(out);
+            } catch (e) { return ''; }
+        }
+
+        // 获取当前登录用户（优先旧版明文 userInfo，其次解码 p_token）
+        function getLoginUser() {
+            try {
+                const raw = localStorage.getItem('userInfo');
+                if (raw) {
+                    const u = JSON.parse(raw);
+                    if (u && u.username) return u;
+                }
+            } catch (e) {}
+            try {
+                const t = localStorage.getItem('p_token');
+                if (t) {
+                    const o = JSON.parse(deobfuscateLoginToken(t));
+                    const u = Object.assign({}, o.u || {}, { p_token: t });
+                    if (o.p) u.pricePlan = o.p;
+                    if (o.e) u.exp = o.e;
+                    return u;
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        // 获取当前登录用户名，未登录返回「未登录用户」
+        function getLoginUsername() {
+            const u = getLoginUser();
+            return (u && u.username) ? u.username : '未登录用户';
         }
 
         // 联系客服时自动填充登录用户名（未登录则留空，由用户自行填写）
         (function prefillContactUsername() {
             try {
-                const u = JSON.parse(localStorage.getItem('userInfo') || 'null');
+                const u = getLoginUser();
                 const input = document.getElementById('contact-username');
                 if (u && u.username && input && !input.value) input.value = u.username;
             } catch (e) {}
