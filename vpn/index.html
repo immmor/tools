@@ -4217,6 +4217,79 @@
             }
         };
 
+        // ==================== VIP 弹窗内购买临时流量包 ====================
+        // 与 App 内一致：9 档（10/30/100GB × 7/30/90 天），按包记录、可看到期时间
+        const vipTrafficPackOptions = [
+            { gb: 10, days: 7, price: 9 },
+            { gb: 10, days: 30, price: 12 },
+            { gb: 10, days: 90, price: 18 },
+            { gb: 30, days: 7, price: 18 },
+            { gb: 30, days: 30, price: 25 },
+            { gb: 30, days: 90, price: 35 },
+            { gb: 100, days: 7, price: 45 },
+            { gb: 100, days: 30, price: 59 },
+            { gb: 100, days: 90, price: 79 }
+        ];
+
+        const buyVipTrafficPack = async (gb, days, price, duration = 30) => {
+            const userInfo = JSON.parse(localStorage.getItem('userInfo') || 'null');
+            if (!userInfo || !userInfo.username) {
+                alert(translations[currentLang]?.alert_please_login || '请先登录！');
+                return;
+            }
+            const dict = translations[currentLang] || {};
+            const confirmTpl = dict.alert_confirm_buy_traffic || '确定购买 {gb}GB / {days} 天临时流量包吗？将从余额扣除 ¥{price}。';
+            if (!confirm(confirmTpl
+                .replace('{gb}', gb)
+                .replace('{days}', days)
+                .replace('{price}', price.toFixed(2)))) return;
+
+            const pToken = userInfo.p_token || '';
+            try {
+                const r = await fetch('https://api.funbua.uk/api/buy-temp-traffic', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(pToken ? { 'Authorization': 'Bearer ' + pToken } : {})
+                    },
+                    body: JSON.stringify({ username: userInfo.username, price: price.toFixed(2), gb, days, p_token: pToken })
+                });
+                const data = await r.json();
+                if (r.ok && data.code === 200) {
+                    const saved = JSON.parse(localStorage.getItem('userInfo') || '{}');
+                    saved.balance = data.data.balance;
+                    saved.data_token = data.data.data_token;
+                    saved.data_expire_date = data.data.data_expire_date;
+                    saved.temp_traffic_quota = data.data.temp_traffic_quota;
+                    saved.temp_traffic_used = data.data.temp_traffic_used;
+                    if (data.data.vorders) {
+                        try {
+                            saved.vorders = typeof data.data.vorders === 'string' ? JSON.parse(data.data.vorders) : data.data.vorders;
+                        } catch (e) {}
+                    }
+                    localStorage.setItem('userInfo', JSON.stringify(saved));
+                    if (typeof window.userInfo !== 'undefined' && window.userInfo.username === saved.username) {
+                        Object.assign(window.userInfo, {
+                            balance: saved.balance,
+                            data_token: saved.data_token,
+                            data_expire_date: saved.data_expire_date,
+                            temp_traffic_quota: saved.temp_traffic_quota,
+                            temp_traffic_used: saved.temp_traffic_used,
+                            vorders: saved.vorders
+                        });
+                    }
+                    alert(dict.alert_add_traffic_success || `购买 ${gb}GB 临时流量包成功！`);
+                    document.getElementById('vip-modal')?.remove();
+                    showVipNodes(duration);
+                } else {
+                    alert((dict.alert_add_traffic_failed || '购买失败') + '：' + (data.msg || '未知错误'));
+                }
+            } catch (e) {
+                alert('网络错误：' + e.message);
+            }
+        };
+        window.buyVipTrafficPack = buyVipTrafficPack;
+
         // ==================== VIP节点模块 ====================
         const formatVipRemaining = (expireMs) => {
             const diff = Math.max(0, expireMs - Date.now());
@@ -4258,6 +4331,34 @@
                     })() : '-';
                     const vipExpireMs = vipInfo.v_expire_date ? new Date(vipInfo.v_expire_date.replace(' ', 'T') + 'Z').getTime() : NaN;
 
+                    // 已购临时流量包（按包展示剩余与到期）
+                    let vipTrafficPacks = [];
+                    try {
+                        const tr = await fetch(`https://api.funbua.uk/api/traffic-status?username=${encodeURIComponent(userInfo.username)}`);
+                        const td = await tr.json();
+                        if (td.code === 200 && Array.isArray(td.data?.packs)) {
+                            vipTrafficPacks = td.data.packs;
+                        }
+                    } catch (e) {
+                        console.error('读取流量包失败:', e);
+                    }
+                    const vipPackListHtml = vipTrafficPacks.map((p) => {
+                        const gb = Number(p.gb) || 0;
+                        const used = Number(p.used) || 0;
+                        const remain = Math.max(0, gb - used);
+                        const exp = p.expire ? new Date(p.expire.replace(' ', 'T') + 'Z').toLocaleDateString() : '-';
+                        return `<div class="flex justify-between text-[11px] text-zinc-300 py-0.5">
+                            <span>${gb}GB · 剩余 ${remain}GB</span><span class="text-zinc-500">${exp} 到期</span>
+                        </div>`;
+                    }).join('');
+                    const vipPackGridHtml = vipTrafficPackOptions.map((p) => `
+                        <button type="button" onclick="buyVipTrafficPack(${p.gb}, ${p.days}, ${p.price}, ${duration})"
+                            class="rounded border border-zinc-700 hover:border-[var(--neon-orange)] transition-colors p-2 leading-tight">
+                            <div class="text-sm font-black text-[var(--neon-orange)]">${p.gb}GB</div>
+                            <div class="text-[10px] text-zinc-500">${p.days}天</div>
+                            <div class="text-xs font-bold text-white">¥${p.price}</div>
+                        </button>`).join('');
+
                     const vipClashUrl = `https://api.funbua.uk/vip/clash?v=${encodeURIComponent(vipInfo.v_token)}`;
                     const vipV2rayUrl = `https://api.funbua.uk/vip/v2ray?v=${encodeURIComponent(vipInfo.v_token)}`;
                     
@@ -4298,14 +4399,11 @@
                                                 <details class="mt-0">
                                                     <summary class="cursor-pointer select-none text-sm font-bold text-[var(--neon-orange)] flex items-center justify-center gap-1"><span class="vip-extra-toggle">+</span><span data-i18n="vip_extra_traffic">增加额外流量</span></summary>
                                                     <div class="text-center">
-                                                        <div class="text-sm text-[var(--neon-orange)]">
-                                                            <div><span data-i18n="vip_extra_traffic_monthly">月额外流量</span>: ${((vipInfo.bonus_quota_monthly || 0) / 1024).toFixed(0)}GB${vipInfo.bonus_expire_monthly ? (dict.vip_bonus_expire ? dict.vip_bonus_expire.replace('{date}', new Date(vipInfo.bonus_expire_monthly).toLocaleDateString()) : '（过期: ' + new Date(vipInfo.bonus_expire_monthly).toLocaleDateString() + '）') : ''}</div>
-                                                            <div><span data-i18n="vip_extra_traffic_annual">年额外流量</span>: ${((vipInfo.bonus_quota_annual || 0) / 1024).toFixed(0)}GB${vipInfo.bonus_expire_annual ? (dict.vip_bonus_expire ? dict.vip_bonus_expire.replace('{date}', new Date(vipInfo.bonus_expire_annual).toLocaleDateString()) : '（过期: ' + new Date(vipInfo.bonus_expire_annual).toLocaleDateString() + '）') : ''}</div>
+                                                        ${vipPackListHtml ? `<div class="mb-2">${vipPackListHtml}</div>` : ''}
+                                                        <div class="grid grid-cols-3 gap-2">${vipPackGridHtml}</div>
+                                                        <div class="max-w-[340px] mx-auto text-[10px] text-zinc-500 leading-relaxed mt-1">
+                                                            临时流量包按包记录，套餐用完后按到期时间从早到晚扣减。
                                                         </div>
-                                                        <div class="max-w-[340px] mx-auto text-[10px] text-zinc-500 leading-relaxed">${dict.vip_bonus_expire_note || '额外流量自购买之日起 30 天（月付）/ 365 天（年付）后过期；同一类型再次购买会从新购买时间重新计算，未过期部分累计叠加。'}</div>
-                                                        <button onclick="addTraffic('${userInfo.username}', ${price}, ${duration}, ${vipInfo.days_remaining})" class="mt-1 mb-1 w-full max-w-[340px] mx-auto block bg-[var(--neon-orange)] text-black py-2 font-bold hover:opacity-90">
-                                                            ${dict.vip_add_traffic_btn ? dict.vip_add_traffic_btn.replace('{price}', price.toFixed(2)) : '+150GB 流量 · ¥' + price.toFixed(2)}
-                                                        </button>
                                                     </div>
                                                 </details>
                                                 <div><span data-i18n="vip_max_devices">可用设备</span>: 3</div>
