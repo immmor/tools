@@ -732,7 +732,7 @@
             <form id="contact-form">
                 <div class="mb-4">
                     <label class="block text-xs text-zinc-500 mb-2 uppercase tracking-widest" data-i18n="contact_username_label">用户名</label>
-                    <input id="contact-username" type="text" class="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[var(--neon-blue)] focus:outline-none" required data-i18n-placeholder="contact_username_placeholder" placeholder="请输入您的用户名" />
+                    <input id="contact-username" type="text" class="w-full bg-zinc-900 border border-zinc-700 px-4 py-3 text-white focus:border-[var(--neon-blue)] focus:outline-none" data-i18n-placeholder="contact_username_placeholder" placeholder="请输入您的用户名" />
                 </div>
                 <div class="mb-4">
                     <label class="block text-xs text-zinc-500 mb-2 uppercase tracking-widest" data-i18n="contact_modal_label">留言内容</label>
@@ -999,11 +999,28 @@
         // 初始化加载账号列表
         loadFreeAccounts();
 
+        // 获取当前登录用户名（与 index.html 同源共享 localStorage）
+        function getLoginUsername() {
+            try {
+                const u = JSON.parse(localStorage.getItem('userInfo') || 'null');
+                return (u && u.username) ? u.username : '未登录用户';
+            } catch (e) { return '未登录用户'; }
+        }
+
+        // 联系客服时自动填充登录用户名（未登录则留空，由用户自行填写）
+        (function prefillContactUsername() {
+            try {
+                const u = JSON.parse(localStorage.getItem('userInfo') || 'null');
+                const input = document.getElementById('contact-username');
+                if (u && u.username && input && !input.value) input.value = u.username;
+            } catch (e) {}
+        })();
+
         // 点击任意下载按钮通知 immmor（keepalive 保证下载跳转时请求不丢）
         document.addEventListener('click', (e) => {
             const a = e.target.closest('a.download-btn');
             if (!a) return;
-            const txt = `[下载通知] ${a.textContent.trim()} | ${a.href} | ${new Date().toLocaleString('zh-CN')}`;
+            const txt = `[下载通知] 用户: ${getLoginUsername()} | ${a.textContent.trim()} | ${a.href} | ${new Date().toLocaleString('zh-CN')}`;
             fetch('https://api.funbua.uk/api/send-message', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -1019,9 +1036,9 @@
             const msg = document.getElementById('contact-message');
             const btn = e.target.querySelector('button');
             const usernameInput = document.getElementById('contact-username');
-            if (!content.value.trim() || !usernameInput.value.trim()) return;
+            if (!content.value.trim()) return;
             const dict = translations[currentLang] || {};
-            const username = usernameInput.value.trim();
+            const username = usernameInput.value.trim() || getLoginUsername();
             btn.textContent = dict.contact_submitting || '提交中...';
             btn.disabled = true;
             try {
@@ -1097,9 +1114,9 @@
             const msg = document.getElementById('contact-message');
             const btn = e.target.querySelector('button');
             const usernameInput = document.getElementById('contact-username');
-            if (!content.value.trim() || !usernameInput.value.trim()) return;
+            if (!content.value.trim()) return;
             const dict = translations[currentLang] || {};
-            const username = usernameInput.value.trim();
+            const username = usernameInput.value.trim() || getLoginUsername();
             btn.textContent = dict.contact_submitting || '提交中...';
             btn.disabled = true;
             try {
