@@ -302,11 +302,11 @@
                             <h3 class="text-lg font-bold mb-2" data-i18n="step_1">下载 FlClash</h3>
                             <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-2">PHANTOM</div>
                             <div class="flex flex-wrap gap-2 mb-4">
-                                <a href="https://download.funbua.uk/latest/Phantom-windows-x64.exe" class="download-btn inline-flex items-center gap-1.5">
+                                <a href="#" data-download-key="windows-phantom-amd64" class="download-btn inline-flex items-center gap-1.5">
                                     Windows AMD64
                                     <i data-lucide="badge-check" class="w-4 h-4" title="推荐"></i>
                                 </a>
-                                <a href="https://download.funbua.uk/latest/Phantom-windows-arm64.exe" class="download-btn inline-block">
+                                <a href="#" data-download-key="windows-phantom-arm64" class="download-btn inline-block">
                                     Windows ARM64
                                 </a>
                             </div>
@@ -379,13 +379,13 @@
                             <h3 class="text-lg font-bold mb-2" data-i18n="step_1">下载 FlClash</h3>
                             <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-2">PHANTOM</div>
                             <div class="flex flex-wrap gap-2 mb-4">
-                                <a href="https://download.funbua.uk/latest/Phantom-android-arm64.apk" class="download-btn inline-block">
+                                <a href="#" data-download-key="android-phantom-arm64" class="download-btn inline-block">
                                     Android ARMv8
                                 </a>
-                                <a href="https://download.funbua.uk/latest/Phantom-android-armv7.apk" class="download-btn inline-block">
+                                <a href="#" data-download-key="android-phantom-armv7" class="download-btn inline-block">
                                     Android ARMv7
                                 </a>
-                                <a href="https://download.funbua.uk/latest/Phantom-android-x64.apk" class="download-btn inline-block">
+                                <a href="#" data-download-key="android-phantom-x64" class="download-btn inline-block">
                                     Android x86_64
                                 </a>
                             </div>
@@ -546,10 +546,10 @@
                             <h3 class="text-lg font-bold mb-2" data-i18n="step_1">下载 FlClash</h3>
                             <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-2">PHANTOM</div>
                             <div class="flex flex-wrap gap-2 mb-4">
-                                <a href="https://download.funbua.uk/latest/Phantom-macos-arm64.dmg" class="download-btn inline-block">
+                                <a href="#" data-download-key="mac-phantom-arm64" class="download-btn inline-block">
                                     macOS Apple Silicon
                                 </a>
-                                <a href="https://download.funbua.uk/latest/Phantom-macos-x64.dmg" class="download-btn inline-block">
+                                <a href="#" data-download-key="mac-phantom-x64" class="download-btn inline-block">
                                     macOS Intel
                                 </a>
                             </div>
@@ -622,10 +622,10 @@
                             <h3 class="text-lg font-bold mb-2" data-i18n="step_1">下载 FlClash</h3>
                             <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-2">PHANTOM</div>
                             <div class="flex flex-wrap gap-2 mb-4">
-                                <a href="https://download.funbua.uk/latest/Phantom-linux-x64.AppImage" class="download-btn inline-block">
+                                <a href="#" data-download-key="linux-phantom-x64-appimage" class="download-btn inline-block">
                                     Linux AppImage
                                 </a>
-                                <a href="https://download.funbua.uk/latest/Phantom-linux-x64.deb" class="download-btn inline-block">
+                                <a href="#" data-download-key="linux-phantom-x64-deb" class="download-btn inline-block">
                                     Linux DEB
                                 </a>
                             </div>
@@ -746,6 +746,29 @@
 
     <script>
         lucide.createIcons();
+
+        // 下载链接由发版生成的 manifest.json 提供，避免每次改页面里的文件名
+        async function applyDownloadManifest() {
+            try {
+                const response = await fetch('latest/manifest.json', { cache: 'no-store' });
+                if (!response.ok) return;
+                const manifest = await response.json();
+                const files = manifest.files || {};
+                document.querySelectorAll('a[data-download-key]').forEach((link) => {
+                    const file = files[link.dataset.downloadKey];
+                    if (!file) return;
+                    link.href = file.startsWith('http') ? file : 'latest/' + file;
+                });
+            } catch (e) {
+                console.warn('Failed to load download manifest:', e);
+            }
+        }
+        applyDownloadManifest();
+
+        document.addEventListener('click', (e) => {
+            const link = e.target.closest?.('a[data-download-key][href="#"]');
+            if (link) e.preventDefault();
+        });
 
         // 主题切换（白天/黑夜）：优先用户设置 localStorage('theme')，否则按当前时区时间（7:00-18:00 白天）
         (function () {
@@ -1053,7 +1076,7 @@
         // 点击任意下载按钮通知 immmor（keepalive 保证下载跳转时请求不丢）
         document.addEventListener('click', (e) => {
             const a = e.target.closest('a.download-btn');
-            if (!a) return;
+            if (!a || a.getAttribute('href') === '#') return;
             const txt = `[下载通知] 用户: ${getLoginUsername()} | ${a.textContent.trim()} | ${a.href} | ${new Date().toLocaleString('zh-CN')}`;
             fetch('https://api.funbua.uk/api/send-message', {
                 method: 'POST',
