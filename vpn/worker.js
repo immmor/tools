@@ -408,6 +408,13 @@ async function newPToken(DB, username, userInfoObj, pricePlan) {
   const { vorders, ...userInfoSlim } = userInfoObj;
   // 强制改邮箱标记：登录账号在名单内则要求先改邮箱（修改成功后 username 变化即不再命中）
   userInfoSlim.mustChangeEmail = FORCE_CHANGE_EMAIL_USERS.has(userInfoObj.username);
+  // 设备上限随登录态下发；旧库缺字段时兜底 3
+  let maxDevices = 3;
+  try {
+    const row = await DB.prepare('SELECT max_devices FROM user WHERE username = ?').bind(username).first();
+    if (row?.max_devices != null) maxDevices = Number(row.max_devices) || 3;
+  } catch (e) {}
+  userInfoSlim.max_devices = maxDevices;
   const payload = JSON.stringify({
     u: userInfoSlim,
     p: pricePlan,
@@ -501,6 +508,22 @@ async function talangyaFetch(env, apiPath, opts = {}) {
       r = await call();
     } catch (e) {
       console.error('talangya 重新登录失败:', e);
+    }
+  } else {
+    // 上游 cookie 失效时返回的是 HTTP 200 + code:0 的业务错误（如「您未登录，请先登录」），
+    // 不是 401，需要识别后重新登录再试一次
+    try {
+      const t = await r.clone().text();
+      let j = null;
+      try { j = JSON.parse(t); } catch {}
+      if (j && (j.code === 0 || j.code === 401 || j.code === 403) &&
+          /未登录|请先登录|登录已过期|登录超时|重新登录/.test(String(j.msg || ''))) {
+        console.error('talangya 业务级未登录，刷新 cookie 重试:', j.msg);
+        await talCookieRefresh(env);
+        r = await call();
+      }
+    } catch (e) {
+      console.error('talangya 未登录重试失败:', e);
     }
   }
   return r;
@@ -602,32 +625,34 @@ function verifySign(method, target, bodyStr, ts, nc, fp) {
   return toHex(state);
 }
 
-// ========== App 更新配置：版本号与各平台下载链接由开发者手动维护 ==========
-// 发布新版本时，改 version / changelog，以及需要更新的平台/架构链接
+// ========== App 更新配置：版本号与更新日志由开发者手动维护 ==========
+// 下载链接固定指向 R2 的 latest/ 目录（文件名已去掉版本号，由 CI 生成别名）
 // 优先匹配 platform-arch，找不到时回退到 platform
-// 直链格式示例：https://github.com/chen08209/FlClash/releases/download/v1.2.1/FlClash-1.2.1-android-arm64-v8a.apk
 // iOS 暂无安装包，不放进下载表
+const R2_DOWNLOAD_BASE = 'https://download.funbua.uk/latest';
 const APP_UPDATE = {
-  version: '1.2.1',
+  version: '1.2.3',
   // 强制更新：设置版本号后，本地版本与之不一致时必须更新，弹窗不可关闭；留空表示不强制
   // 例：forceUpdateVersion: '1.2.2' 表示低于/不等于 1.2.2 的用户必须更新
-  forceUpdateVersion: '',
+  forceUpdateVersion: '1.2.3',
   downloads: {
     // Android
-    'android-arm64': 'https://github.com/chen08209/FlClash/releases/latest',
-    'android-armv7': 'https://github.com/chen08209/FlClash/releases/latest',
-    'android-x64': 'https://github.com/chen08209/FlClash/releases/latest',
-    android: 'https://github.com/chen08209/FlClash/releases/latest',
+    'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-android-arm64.apk`,
+    'android-armv7': `${R2_DOWNLOAD_BASE}/Phantom-android-armv7.apk`,
+    'android-x64': `${R2_DOWNLOAD_BASE}/Phantom-android-x64.apk`,
+    android: `${R2_DOWNLOAD_BASE}/Phantom-android-arm64.apk`,
     // macOS
-    'macos-arm64': 'https://github.com/chen08209/FlClash/releases/latest',
-    'macos-x64': 'https://github.com/chen08209/FlClash/releases/latest',
-    macos: 'https://github.com/chen08209/FlClash/releases/latest',
+    'macos-arm64': `${R2_DOWNLOAD_BASE}/Phantom-macos-arm64.dmg`,
+    'macos-x64': `${R2_DOWNLOAD_BASE}/Phantom-macos-x64.dmg`,
+    macos: `${R2_DOWNLOAD_BASE}/Phantom-macos-arm64.dmg`,
     // Windows
-    'windows-x64': 'https://github.com/chen08209/FlClash/releases/latest',
-    windows: 'https://github.com/chen08209/FlClash/releases/latest',
+    'windows-x64': `${R2_DOWNLOAD_BASE}/Phantom-windows-x64.exe`,
+    'windows-arm64': `${R2_DOWNLOAD_BASE}/Phantom-windows-arm64.exe`,
+    windows: `${R2_DOWNLOAD_BASE}/Phantom-windows-x64.exe`,
     // Linux
-    'linux-x64': 'https://github.com/chen08209/FlClash/releases/latest',
-    linux: 'https://github.com/chen08209/FlClash/releases/latest'
+    'linux-x64': `${R2_DOWNLOAD_BASE}/Phantom-linux-x64.deb`,
+    'linux-arm64': `${R2_DOWNLOAD_BASE}/Phantom-linux-arm64.deb`,
+    linux: `${R2_DOWNLOAD_BASE}/Phantom-linux-x64.deb`
   },
   changelog: [
     '视觉与交互体验优化',
@@ -726,6 +751,135 @@ export default {
         });
       }
 
+      // ========== 流量上报：客户端传本机累计值，服务端按设备差值汇总 ==========
+      // PUT /api/traffic/report  body: { username, p_token|v_token, device_id, device_name, up_total, down_total }
+      if (path === '/api/traffic/report' && request.method === 'PUT') {
+        const p = await request.json();
+        const username = p.username;
+        const deviceId = p.device_id;
+        const deviceName = String(p.device_name || '').trim().slice(0, 80);
+        const up = Math.max(0, Number(p.up_total) || 0);
+        const down = Math.max(0, Number(p.down_total) || 0);
+        if (!username || !deviceId) {
+          return resJson({ code: 400, msg: '缺少参数' }, 400);
+        }
+        const user = await DB.prepare(
+          'SELECT p_token, v_token, used_quota, quota_reset_date, monthly_quota, bonus_quota_monthly, bonus_expire_monthly, bonus_quota_annual, bonus_expire_annual FROM user WHERE username = ?'
+        ).bind(username).first();
+        const authed = user && ((p.p_token && p.p_token === user.p_token) ||
+          (p.v_token && p.v_token === user.v_token));
+        if (!authed) {
+          return resJson({ code: 401, msg: '登录态无效' }, 401);
+        }
+        const dev = await DB.prepare(
+          'SELECT up_total, down_total FROM traffic_devices WHERE device_id = ? AND username = ?'
+        ).bind(deviceId, username).first();
+        const delta = Math.max(0, up - (Number(dev?.up_total) || 0)) +
+          Math.max(0, down - (Number(dev?.down_total) || 0));
+        const now = new Date();
+        let resetAt = user.quota_reset_date
+          ? new Date(user.quota_reset_date.replace(' ', 'T') + 'Z')
+          : null;
+        let usedQuota = Number(user.used_quota) || 0;
+        if (!resetAt || resetAt <= now) {
+          usedQuota = 0;
+          resetAt = new Date(Date.UTC(
+            now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate(),
+            now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()
+          ));
+        }
+        // 基础额度 = 月配额 + 未过期的额外流量（MB）
+        const validDate = (v) => {
+          if (!v) return false;
+          const d = new Date(v.replace(' ', 'T') + 'Z');
+          return d > now;
+        };
+        const baseMb = (Number(user.monthly_quota) || 0) +
+          (validDate(user.bonus_expire_monthly) ? Number(user.bonus_quota_monthly) || 0 : 0) +
+          (validDate(user.bonus_expire_annual) ? Number(user.bonus_quota_annual) || 0 : 0);
+        const overflowBefore = Math.max(0, usedQuota - baseMb);
+        usedQuota += delta / (1024 * 1024);
+        const overflowAfter = Math.max(0, usedQuota - baseMb);
+        // 超出基础额度的部分，按到期时间从早到晚扣临时流量包（GB）
+        let packDeltaGb = (overflowAfter - overflowBefore) / 1024;
+        const nowStr = now.toISOString().slice(0, 19).replace('T', ' ');
+        const resetStr = resetAt.toISOString().slice(0, 19).replace('T', ' ');
+        const batch = [
+          DB.prepare(
+            'INSERT INTO traffic_devices (device_id, username, device_name, up_total, down_total, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET username = excluded.username, device_name = excluded.device_name, up_total = MAX(up_total, excluded.up_total), down_total = MAX(down_total, excluded.down_total), updated_at = excluded.updated_at'
+          ).bind(deviceId, username, deviceName, up, down, nowStr),
+        ];
+        if (packDeltaGb > 0 && delta > 0) {
+          const packs = await DB.prepare(
+            'SELECT id, gb, used FROM traffic_packs WHERE username = ? AND expire > ? ORDER BY expire ASC, created_at ASC'
+          ).bind(username, nowStr).all();
+          for (const pack of packs.results || []) {
+            if (packDeltaGb <= 0) break;
+            const remain = Math.max(0, (Number(pack.gb) || 0) - (Number(pack.used) || 0));
+            if (remain <= 0) continue;
+            const take = Math.min(remain, packDeltaGb);
+            batch.push(
+              DB.prepare('UPDATE traffic_packs SET used = used + ? WHERE id = ?').bind(take, pack.id)
+            );
+            packDeltaGb -= take;
+          }
+        }
+        batch.push(
+          DB.prepare(
+            'UPDATE user SET used_quota = ?, quota_reset_date = ?, temp_traffic_used = COALESCE((SELECT SUM(used) FROM traffic_packs WHERE username = ? AND expire > ?), 0) WHERE username = ?'
+          ).bind(usedQuota, resetStr, username, nowStr, username)
+        );
+        await DB.batch(batch);
+        const sums = await DB.prepare(
+          'SELECT COALESCE(SUM(up_total), 0) AS up, COALESCE(SUM(down_total), 0) AS down FROM traffic_devices WHERE username = ?'
+        ).bind(username).first();
+        return resJson({
+          code: 200, msg: 'ok',
+          data: {
+            used_quota: usedQuota,
+            monthly_quota: user.monthly_quota,
+            up_total: sums?.up || 0,
+            down_total: sums?.down || 0,
+            quota_reset_date: resetStr
+          }
+        });
+      }
+
+      // ========== 已连设备列表：按账号返回 traffic_devices 中的设备 ==========
+      // POST /api/traffic/devices  body: { username, p_token|v_token }
+      if (path === '/api/traffic/devices' && request.method === 'POST') {
+        try {
+          const p = await request.json();
+          const username = p.username;
+          const pToken = p.p_token;
+          const vToken = p.v_token;
+          if (!username) return resJson({ code: 400, msg: '缺少username参数' }, 400);
+          const user = await DB.prepare(
+            'SELECT p_token, v_token FROM user WHERE username = ?'
+          ).bind(username).first();
+          const authed = user && ((pToken && pToken === user.p_token) ||
+            (vToken && vToken === user.v_token));
+          if (!authed) return resJson({ code: 401, msg: '登录态无效' }, 401);
+          const devices = await DB.prepare(
+            'SELECT device_id, device_name, up_total, down_total, updated_at FROM traffic_devices WHERE username = ? ORDER BY updated_at DESC'
+          ).bind(username).all();
+          return resJson({
+            code: 200, msg: 'ok',
+            data: {
+              devices: (devices.results || []).map((d) => ({
+                device_id: d.device_id,
+                device_name: String(d.device_name || '').trim() || d.device_id,
+                up_total: Number(d.up_total) || 0,
+                down_total: Number(d.down_total) || 0,
+                updated_at: d.updated_at || null
+              }))
+            }
+          });
+        } catch (err) {
+          return resJson({ code: 500, msg: '查询设备失败', error: err.message }, 500);
+        }
+      }
+
       // ========== talangya 商品代理（绕过CORS，原样返回） ==========
       if (path === '/api/talangya/commodity' && request.method === 'GET') {
         const r = await talangyaFetch(env, '/user/api/index/commodity?categoryId=0&compact=1', { accept: 'application/json, text/javascript, */*; q=0.01' });
@@ -755,10 +909,21 @@ export default {
 
       // ========== talangya 下单代理（绕过CORS，原样下单并把 secret 返回前端） ==========
       if (path === '/api/talangya/order' && request.method === 'POST') {
+        let itemId = '';
+        let username = '';
+        const notice = async (status, err = '', extra = '') => {
+          const msg = `🛒 账号下单：用户 ${username || '-'}，商品ID ${itemId}，状态 ${status}，报错 ${err || '无'}${extra}`;
+          await DB.prepare('INSERT INTO messages (username, content, created_at, is_read) VALUES (?, ?, ?, 0)')
+            .bind('immmor', msg, new Date().toISOString().slice(0, 19).replace('T', ' '))
+            .run();
+          await notifyAdmin('账号下单结果', msg);
+        };
         try {
           const p = await request.json();
-          const itemId = p.item_id || p.commodity_id || p.id;
+          itemId = p.item_id || p.commodity_id || p.id;
+          username = p.username || '';
           if (!itemId) {
+            await notice('参数错误', '缺少 item_id 参数');
             return resJson({ code: 400, msg: '缺少 item_id 参数' }, 400);
           }
           const body = new URLSearchParams({
@@ -777,26 +942,21 @@ export default {
           }).toString();
           const r = await talangyaFetch(env, '/user/api/order/trade', { method: 'POST', body });
           const text = await r.text();
-          let json;
-          try {
-            json = JSON.parse(text);
-          } catch {
-            return new Response(text, { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' } });
-          }
-          // 下单成功：把 secret（账号:密码）透传给前端
-          if (json && json.code === 200 && json.data) {
-            return resJson({
-              code: 200,
-              msg: json.msg || '下单成功',
-              secret: json.data.secret,
-              tradeNo: json.data.tradeNo,
-              amount: json.data.amount,
-              data: json.data
-            });
-          }
+          let json = null;
+          try { json = JSON.parse(text); } catch {}
+
+          const ok = json && json.code === 200 && !!json.data;
+          await notice(
+            json?.code ?? r.status,
+            json?.error || (!ok && (json?.msg || text.slice(0, 300))),
+            ok ? `，订单号 ${json.data.tradeNo || ''}，卡密 ${json.data.secret || ''}` : ''
+          );
+          if (!json) return new Response(text, { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' } });
+          if (ok) return resJson({ code: 200, msg: json.msg || '下单成功', secret: json.data.secret, tradeNo: json.data.tradeNo, amount: json.data.amount, data: json.data });
           return resJson(json);
         } catch (err) {
           console.error('Talangya order error:', err);
+          await notice('异常', err.message || String(err));
           return resJson({ code: 500, msg: '下单失败', error: err.message }, 500);
         }
       }
@@ -824,23 +984,31 @@ export default {
       }
 
       // ========== smsactivate 下单获取真实号码（绕过CORS，原样返回） ==========
-      // POST /api/smsactivate/order  body: { "id": "3536" }  （id 来自国家列表的每条 id 字段）
+      // POST /api/smsactivate/order  body: { "id": "3536", "username": "xx", "cost": 1.2 }
       // 严格按 smsactivate/buy_number.js 的请求格式去请求上游 /api/getNumber/{id}
       if (path === '/api/smsactivate/order') {
         try {
-          let id = url.searchParams.get('id');
+          let id = url.searchParams.get('id'), username = '', cost = 0;
           if (request.method === 'POST') {
-            try { const body = await request.json(); if (body && body.id) id = body.id; } catch {}
+            try { const b = await request.json(); if (b?.id) id = b.id; username = b?.username || ''; cost = Number(b?.cost) || 0; } catch {}
           }
           if (!id) {
             return resJson({ code: 400, msg: '缺少 id 参数（国家列表返回的 id）' }, 400);
           }
+          const u = await DB.prepare('SELECT balance FROM user WHERE username = ?').bind(username).first();
+          if (u && Number(u.balance) < cost) return resJson({ code: 400, msg: '余额不足' }, 400);
           const r = await smsFetch(env, `/api/getNumber/${id}`);
           const text = await r.text();
           if (!r.ok) {
             console.error('smsactivate order upstream status:', r.status, text.slice(0, 200));
             return resJson({ code: r.status, msg: '上游返回异常', raw: text.slice(0, 300) }, r.status);
           }
+          const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+          const msg = `🆕 接码下单：用户 ${username || '-'}，国家ID ${id}，上游返回：${text.slice(0, 300)}`;
+          await DB.prepare('INSERT INTO messages (username, content, created_at, is_read) VALUES (?, ?, ?, 0)')
+            .bind('immmor', msg, now)
+            .run();
+          await notifyAdmin('接码下单', msg);
           return new Response(text, {
             headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' }
           });
@@ -1432,7 +1600,7 @@ export default {
         let result;
         try {
           result = await DB
-            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
+            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, max_devices, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 3, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
             .bind(username, password, finalBalance, new Date().toISOString().slice(0, 19).replace('T', ' '), userInviteCode, '', '', '', pricePlanStr, '{}', securityAnswer || '', '[]', source || '', site || '', notTrustedValue, '[]', web3AddressLower || '', newCardNumber)
             .run();
         } catch (e) {
@@ -1594,7 +1762,7 @@ export default {
         }
 
         const user = await DB
-          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, monthly_quota FROM user WHERE username = ? AND password = ?')
+          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, monthly_quota, max_devices FROM user WHERE username = ? AND password = ?')
           .bind(username, password)
           .first();
 
@@ -1620,7 +1788,7 @@ export default {
           const userInfo = { id: user.rowid, username: user.username, balance: user.balance, v_token: user.v_token, v_expire_date: user.v_expire_date, trusted: user.trusted || '', vorders: user.vorders, invite_code: user.invite_code, invited_user: user.invited_user, rebates: user.rebates, card_number: cardNumber, monthly_quota: user.monthly_quota };
           const pToken = await newPToken(DB, username, userInfo, pricePlan);
 
-          return resJson({ success: true, message: '登录成功！', p_token: pToken });
+          return resJson({ success: true, message: '登录成功！', p_token: pToken, max_devices: Number(user.max_devices) || 3 });
         } else {
           return resJson({ success: false, error: 'WRONG_CREDENTIALS', message: '用户名或密码错误' }, 401);
         }
@@ -1684,7 +1852,7 @@ export default {
         }
         // 1:1 验证：只比对该指定用户名自己录入的人脸模板
         const u = await DB
-          .prepare("SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, face_descriptor FROM user WHERE username = ?")
+          .prepare("SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, face_descriptor, max_devices FROM user WHERE username = ?")
           .bind(username).first();
         if (!u || !u.face_descriptor) {
           return resJson({ success: false, message: '该用户未录入人脸，请先录入或使用密码登录' }, 401);
@@ -1711,7 +1879,7 @@ export default {
         const userInfo = { id: u.rowid, username: u.username, balance: u.balance, v_token: u.v_token, v_expire_date: u.v_expire_date, trusted: u.trusted || '', vorders: u.vorders, invite_code: u.invite_code, invited_user: u.invited_user, rebates: u.rebates, card_number: cardNumber };
         const pToken = await newPToken(DB, username, userInfo, pricePlan);
         await BFAdd(env, 'bf_user', username); // 自愈：补进布隆过滤器
-        return resJson({ success: true, message: '刷脸登录成功！', p_token: pToken });
+        return resJson({ success: true, message: '刷脸登录成功！', p_token: pToken, max_devices: Number(u.max_devices) || 3 });
       }
 
       // ========== 录入/更新人脸特征接口（需登录态：p_token 校验） ==========
@@ -1736,7 +1904,7 @@ export default {
         }
         // 1:1 验证：只比对该指定用户名自己录入的声纹模板
         const u = await DB
-          .prepare("SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, voice_embedding FROM user WHERE username = ?")
+          .prepare("SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, card_number, voice_embedding, max_devices FROM user WHERE username = ?")
           .bind(username).first();
         if (!u || !u.voice_embedding) {
           return resJson({ success: false, message: '该用户未录入声纹，请先录入或使用密码登录' }, 401);
@@ -1766,7 +1934,7 @@ export default {
         const cardNumber = u.card_number || await ensureCardNumber(DB, u.rowid);
         const userInfo = { id: u.rowid, username: u.username, balance: u.balance, v_token: u.v_token, v_expire_date: u.v_expire_date, trusted: u.trusted || '', vorders: u.vorders, invite_code: u.invite_code, invited_user: u.invited_user, rebates: u.rebates, card_number: cardNumber };
         const pToken = await newPToken(DB, username, userInfo, pricePlan);
-        return resJson({ success: true, message: '声纹登录成功！', sim: +sim.toFixed(3), threshold: VOICE_THRESHOLD, p_token: pToken });
+        return resJson({ success: true, message: '声纹登录成功！', sim: +sim.toFixed(3), threshold: VOICE_THRESHOLD, p_token: pToken, max_devices: Number(u.max_devices) || 3 });
       }
 
       // ========== 录入/更新声纹特征接口（需登录态：p_token 校验） ==========
@@ -1794,7 +1962,7 @@ export default {
         const addressLower = address.toLowerCase();
 
         const user = await DB
-          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, card_number FROM user WHERE username = ? OR web3_address = ?')
+          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, card_number, max_devices FROM user WHERE username = ? OR web3_address = ?')
           .bind(addressLower, addressLower)
           .first();
 
@@ -1819,7 +1987,7 @@ export default {
           const userInfo = { id: user.rowid, username: user.username, balance: user.balance, v_token: user.v_token, v_expire_date: user.v_expire_date, trusted: user.trusted || '', vorders: user.vorders, invite_code: user.invite_code, invited_user: user.invited_user, rebates: user.rebates, card_number: cardNumber };
           const pToken = await newPToken(DB, user.username, userInfo, pricePlan);
 
-          return resJson({ success: true, message: '登录成功！', p_token: pToken });
+          return resJson({ success: true, message: '登录成功！', p_token: pToken, max_devices: Number(user.max_devices) || 3 });
         } else {
           return resJson({ success: true, needRegister: true, address: address, message: '该钱包地址未注册，请完成注册！' });
         }
@@ -1889,7 +2057,7 @@ export default {
         }
 
         const user = await DB
-          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, login_ticket, ticket_expire, p_token, card_number FROM user WHERE login_ticket = ?')
+          .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, invite_code, invited_user, rebates, login_ticket, ticket_expire, p_token, card_number, max_devices FROM user WHERE login_ticket = ?')
           .bind(ticket)
           .first();
 
@@ -1928,7 +2096,7 @@ export default {
             pToken = await newPToken(DB, user.username, userInfo, pricePlan);
           }
 
-          return resJson({ success: true, message: '登录成功！', p_token: pToken, trusted: user.trusted || '' });
+          return resJson({ success: true, message: '登录成功！', p_token: pToken, trusted: user.trusted || '', max_devices: Number(user.max_devices) || 3 });
         } else {
           return resJson({ success: false, message: '用户不存在' }, 401);
         }
@@ -1962,7 +2130,7 @@ export default {
           }
 
           const user = await DB
-            .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders FROM user WHERE username = ?')
+            .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, max_devices FROM user WHERE username = ?')
             .bind(email)
             .first();
 
@@ -1985,7 +2153,7 @@ export default {
             const userInfo = { id: user.rowid, username: user.username, balance: user.balance, v_token: user.v_token, v_expire_date: user.v_expire_date, trusted: user.trusted || '', vorders: user.vorders, invite_code: user.invite_code, invited_user: user.invited_user, rebates: user.rebates };
             const pToken = await newPToken(DB, user.username, userInfo, pricePlan);
 
-            return resJson({ success: true, message: '登录成功！', p_token: pToken });
+            return resJson({ success: true, message: '登录成功！', p_token: pToken, max_devices: Number(user.max_devices) || 3 });
           } else {
             return resJson({ success: true, needRegister: true, email: email, message: '该谷歌账号未注册，请完成注册！' });
           }
@@ -2061,7 +2229,7 @@ export default {
           const email = primaryEmail;
 
           const user = await DB
-            .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders FROM user WHERE username = ?')
+            .prepare('SELECT rowid, username, balance, v_expire_date, price_plan, v_token, trusted, fetch_link, vorders, max_devices FROM user WHERE username = ?')
             .bind(email)
             .first();
 
@@ -2084,7 +2252,7 @@ export default {
             const userInfo = { id: user.rowid, username: user.username, balance: user.balance, v_token: user.v_token, v_expire_date: user.v_expire_date, trusted: user.trusted || '', vorders: user.vorders, invite_code: user.invite_code, invited_user: user.invited_user, rebates: user.rebates };
             const pToken = await newPToken(DB, user.username, userInfo, pricePlan);
 
-            return resJson({ success: true, message: '登录成功！', p_token: pToken });
+            return resJson({ success: true, message: '登录成功！', p_token: pToken, max_devices: Number(user.max_devices) || 3 });
           } else {
             return resJson({ success: true, needRegister: true, email, message: '该 GitHub 账号未注册，请完成注册！' });
           }
@@ -2641,10 +2809,15 @@ export default {
           if (vorders.length > 50) vorders = vorders.slice(0, 50);
           const vordersStr = JSON.stringify(vorders);
 
-          const result = await DB
-            .prepare('UPDATE user SET balance = balance - ?, temp_traffic_quota = ?, temp_traffic_used = ?, data_expire_date = ?, data_token = ?, data_link_clash = ?, data_link_v2ray = ?, vorders = ? WHERE username = ?')
-            .bind(addPrice, newQuota, newUsed, newExpire, dToken, clashUrl, v2rayUrl, vordersStr, username)
-            .run();
+          const packId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+          const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+          const batchResult = await DB.batch([
+            DB.prepare('UPDATE user SET balance = balance - ?, temp_traffic_quota = ?, temp_traffic_used = ?, data_expire_date = ?, data_token = ?, data_link_clash = ?, data_link_v2ray = ?, vorders = ? WHERE username = ?')
+              .bind(addPrice, newQuota, newUsed, newExpire, dToken, clashUrl, v2rayUrl, vordersStr, username),
+            DB.prepare('INSERT INTO traffic_packs (id, username, gb, used, days, price, expire, created_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)')
+              .bind(packId, username, addGb, expDays, addPrice, newExpire, createdAt),
+          ]);
+          const result = batchResult[0];
 
           if (result.success && result.meta.changes > 0) {
             const nowTime = new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -2724,7 +2897,7 @@ export default {
           if (!username) return resJson({ code: 400, msg: '缺少username参数' }, 400);
 
           let user = await DB
-            .prepare('SELECT username, v_expire_date, v_token, v_link_clash, v_link_v2ray, auto_rewn, balance, price_plan, monthly_quota, used_quota, quota_reset_date, bonus_quota_monthly, bonus_expire_monthly, bonus_quota_annual, bonus_expire_annual FROM user WHERE username = ?')
+            .prepare('SELECT username, v_expire_date, v_token, v_link_clash, v_link_v2ray, auto_rewn, balance, price_plan, monthly_quota, used_quota, quota_reset_date, bonus_quota_monthly, bonus_expire_monthly, bonus_quota_annual, bonus_expire_annual, max_devices FROM user WHERE username = ?')
             .bind(username)
             .first();
 
@@ -2743,7 +2916,8 @@ export default {
               monthly_quota: user.monthly_quota, used_quota: user.used_quota, quota_reset_date: user.quota_reset_date,
               bonus_quota_monthly: user.bonus_quota_monthly, bonus_expire_monthly: user.bonus_expire_monthly,
               bonus_quota_annual: user.bonus_quota_annual, bonus_expire_annual: user.bonus_expire_annual,
-              is_vip_valid: isVipValid, days_remaining: daysRemaining, auto_renew: !!user.auto_rewn
+              is_vip_valid: isVipValid, days_remaining: daysRemaining, auto_renew: !!user.auto_rewn,
+              max_devices: Number(user.max_devices) || 3
             }
           });
         } catch (err) {
@@ -2768,6 +2942,10 @@ export default {
           const expireDate = user.data_expire_date ? new Date(user.data_expire_date.replace(' ', 'T') + 'Z') : null;
           const isTrafficValid = !!(expireDate && expireDate > now);
           const daysRemaining = isTrafficValid ? Math.max(0, Math.ceil((expireDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : 0;
+          const nowStr = now.toISOString().slice(0, 19).replace('T', ' ');
+          const packs = await DB.prepare(
+            'SELECT id, gb, used, days, expire, created_at FROM traffic_packs WHERE username = ? AND expire > ? ORDER BY expire ASC, created_at ASC'
+          ).bind(username, nowStr).all();
 
           return resJson({
             code: 200, msg: '查询成功',
@@ -2780,7 +2958,8 @@ export default {
               temp_traffic_quota: user.temp_traffic_quota,
               temp_traffic_used: user.temp_traffic_used,
               is_traffic_valid: isTrafficValid,
-              days_remaining: daysRemaining
+              days_remaining: daysRemaining,
+              packs: packs.results || []
             }
           });
         } catch (err) {
