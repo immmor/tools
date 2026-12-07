@@ -1,130 +1,93 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <title>端侧 AI 文本分类 (情感分析)</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 750px; margin: 40px auto; padding: 0 20px; background: #f4f7f6; color: #333; }
-        .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05); }
-        h2 { margin-top: 0; color: #2563eb; border-bottom: 2px solid #f1f5f9; padding-bottom: 12px; }
-        textarea { width: 100%; height: 100px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; box-sizing: border-box; resize: vertical; outline: none; }
-        textarea:focus { border-color: #2563eb; }
-        .btn-group { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
-        button { background: #2563eb; color: white; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
-        button:hover { background: #1d4ed8; }
-        button.preset { background: #e2e8f0; color: #475569; }
-        button.preset:hover { background: #cbd5e1; }
-        .result-panel { margin-top: 20px; padding: 16px; border-radius: 8px; background: #0f172a; color: #f8fafc; font-family: monospace; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
-    </style>
+<style>
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: #1a1a1a;
+    margin: 0;
+  }
+  .stage {
+    perspective: 700px; /* 透视强度，越小越夸张 */
+  }
+  .tilt-wrap {
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.1s ease-out;
+    will-change: transform;
+  }
+  .tilt-wrap img {
+    width: 400px;
+    border-radius: 16px;
+    display: block;
+  }
+  /* 后层辉光虚影，位于 Z 轴深处，旋转时产生明显视差 */
+  .depth {
+    position: absolute;
+    top: 0;
+    left: 0;
+    filter: blur(24px) saturate(2);
+    opacity: .85;
+    transform: translateZ(-120px) scale(1.15);
+  }
+  .tilt-img {
+    position: relative;
+    transform: translateZ(40px);
+    transition: box-shadow 0.3s;
+    box-shadow: 0 20px 40px rgba(0,0,0,.4);
+  }
+  /* 跟随鼠标的高光，增强立体感 */
+  .tilt-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.3), transparent 55%);
+    transform: translateZ(41px);
+    pointer-events: none;
+    mix-blend-mode: overlay;
+  }
+</style>
 </head>
 <body>
+<div class="stage">
+  <div class="tilt-wrap">
+    <img class="depth" src="./static/beautyh2.webp" alt="">
+    <img class="tilt-img" src="./static/beautyh2.webp" alt="">
+  </div>
+</div>
 
-    <div class="card">
-        <h2>🤖 端侧真实 AI 文本分类</h2>
-        <p style="color: #64748b; font-size: 14px;">
-            基于 Hugging Face 真实神经网络模型（DistilBERT）在浏览器本地运行。
-        </p>
+<script>
+const wrap = document.querySelector('.tilt-wrap');
+const img = document.querySelector('.tilt-img');
+const MAX = 18; // 最大倾斜角度
 
-        <textarea id="textInput" placeholder="请输入英文文本（推荐英文，模型对英文支持最完美）：
-1. I really love this application, it is super fast and amazing!
-2. This is the worst service I have ever used. Terrible experience."></textarea>
+window.addEventListener('mousemove', (e) => {
+  // 以整个视口为范围计算归一化坐标 (-0.5 ~ 0.5)
+  const px = e.clientX / window.innerWidth - 0.5;
+  const py = e.clientY / window.innerHeight - 0.5;
 
-        <div class="btn-group">
-            <button id="classifyBtn" disabled>正在加载 AI 模型...</button>
-            <button class="preset" onclick="setPreset('pos')">填入正面评价</button>
-            <button class="preset" onclick="setPreset('neg')">填入负面评价</button>
-        </div>
+  const rotateY = px * MAX * 2;
+  const rotateX = -py * MAX * 2;
 
-        <div class="result-panel" id="resultBox">
-[系统日志] 正在初始化网页，准备加载神经网络环境...
-        </div>
-    </div>
+  // 整体旋转，后层虚影因处于负 Z 轴而自动产生视差
+  wrap.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+  // 高光跟随鼠标
+  wrap.style.setProperty('--gx', `${(px + 0.5) * 100}%`);
+  wrap.style.setProperty('--gy', `${(py + 0.5) * 100}%`);
+  // 阴影跟随方向
+  img.style.boxShadow = `${-rotateY}px ${rotateX + 20}px 40px rgba(0,0,0,.4)`;
+});
 
-    <!-- 使用标准 ES Module 导入，并配合 env 彻底解决本地路径 404 问题 -->
-    <script type="module">
-        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
-
-        // ==========================================
-        // 关键核心：禁止本地查找，强制从官方 CDN 下载模型
-        // ==========================================
-        env.allowLocalModels = false;
-        env.allowRemoteModels = true;
-
-        let classifier = null;
-        const resultBox = document.getElementById('resultBox');
-        const classifyBtn = document.getElementById('classifyBtn');
-        const textInput = document.getElementById('textInput');
-
-        function appendLog(msg) {
-            console.log("[AI_LOG] " + msg);
-            resultBox.innerText += "\n" + msg;
-            resultBox.scrollTop = resultBox.scrollHeight;
-        }
-
-        // 异步初始化 AI 模型
-        async function initAIModel() {
-            try {
-                appendLog(">>> 正在从官方 CDN 异步下载并初始化 DistilBERT 模型（首次运行需几秒钟）...");
-                
-                classifier = await pipeline(
-                    'sentiment-analysis', 
-                    'Xenova/bert-base-multilingual-uncased-sentiment'
-                );
-
-                appendLog("✅ 【模型加载成功】本地神经网络已就绪！");
-                classifyBtn.innerText = "执行真实 AI 分类";
-                classifyBtn.disabled = false;
-            } catch (err) {
-                appendLog("❌ 模型加载失败: " + err.message);
-                console.error(err);
-            }
-        }
-
-        // 点击按钮执行分类推理
-        classifyBtn.addEventListener('click', async () => {
-            const text = textInput.value.trim();
-            if (!text) {
-                alert("请输入需要分析的文本！");
-                return;
-            }
-
-            if (!classifier) {
-                alert("模型尚未加载完成，请稍候...");
-                return;
-            }
-
-            appendLog(`\n----------------------------------------`);
-            appendLog(`[推理任务] 输入文本: "${text}"`);
-            appendLog(`[推理任务] 正在进行本地神经网络前向计算...`);
-
-            const startTime = performance.now();
-            try {
-                const output = await classifier(text);
-                const cost = (performance.now() - startTime).toFixed(2);
-
-                const res = output[0];
-                const confidence = (res.score * 100).toFixed(2);
-
-                appendLog(`[推理完成] 耗时: ${cost} ms`);
-                appendLog(`[预测结果] 标签: ${res.label}`);
-                appendLog(`[置信度得分] ${confidence}%`);
-                appendLog(`[原始返回] ${JSON.stringify(output)}`);
-            } catch (e) {
-                appendLog(`[推理异常] ${e.message}`);
-                console.error(e);
-            }
-        });
-
-        window.setPreset = function(type) {
-            if (type === 'pos') {
-                textInput.value = "I really love using this platform! The user experience is amazing and super smooth.";
-            } else {
-                textInput.value = "This service is terrible. It keeps crashing and completely failed my expectations.";
-            }
-        };
-
-        // 页面加载后自动触发
-        initAIModel();
-    </script>
+document.addEventListener('mouseleave', () => {
+  wrap.style.transform = 'rotateX(0) rotateY(0)';
+  wrap.style.setProperty('--gx', '50%');
+  wrap.style.setProperty('--gy', '50%');
+  img.style.boxShadow = '0 20px 40px rgba(0,0,0,.4)';
+});
+</script>
 </body>
 </html>

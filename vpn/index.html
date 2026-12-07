@@ -738,6 +738,15 @@
 
         /* 登录弹窗：左图右表单 + 移动端顶部横幅 + 白天适配 */
         .auth-hero { background: #0b0b10; }
+        /* 桌面端：左侧图片随鼠标做 3D 立体偏移 */
+        @media (min-width: 768px) {
+            .auth-hero { perspective: 900px; }
+            #auth-hero-img-desktop {
+                transform: scale(1.08);
+                transition: transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
+                will-change: transform;
+            }
+        }
         .auth-hero-overlay { background: linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(0,0,0,0.75) 100%); }
         body.theme-light .bg-black\/80 { background-color: rgba(245,243,236,0.92) !important; }
         body.theme-light #auth-modal .cyber-card { background-color: #ffffff; border-color: #e2dfd6; }
@@ -3949,6 +3958,32 @@
                     idx[key] = (idx[key] + 1) % lists[key].length;
                     setImg(key);
                 });
+            }
+            // 桌面端：图片随鼠标位置做 3D 立体偏移（整个弹窗范围内都生效）
+            const heroImg = document.getElementById('auth-hero-img-desktop');
+            const authModal = document.getElementById('auth-modal');
+            const mqDesktop = window.matchMedia('(min-width: 768px)');
+            if (hero && heroImg && authModal) {
+                let tiltRaf = 0;
+                const resetTilt = () => {
+                    cancelAnimationFrame(tiltRaf);
+                    heroImg.style.transform = '';
+                };
+                const clamp = (v) => Math.max(-0.5, Math.min(0.5, v));
+                authModal.addEventListener('mousemove', (e) => {
+                    if (!mqDesktop.matches || authModal.classList.contains('hidden')) return;
+                    const rect = authModal.getBoundingClientRect();
+                    const px = clamp((e.clientX - rect.left) / rect.width - 0.5);
+                    const py = clamp((e.clientY - rect.top) / rect.height - 0.5);
+                    cancelAnimationFrame(tiltRaf);
+                    tiltRaf = requestAnimationFrame(() => {
+                        heroImg.style.transform =
+                            `scale(1.12) translate3d(${(-px * 24).toFixed(2)}px, ${(-py * 24).toFixed(2)}px, 0) ` +
+                            `rotateY(${(px * 14).toFixed(2)}deg) rotateX(${(-py * 14).toFixed(2)}deg)`;
+                    });
+                });
+                authModal.addEventListener('mouseleave', resetTilt);
+                mqDesktop.addEventListener('change', () => { if (!mqDesktop.matches) resetTilt(); });
             }
             window.randomizeAuthHero = () => {
                 for (const key in lists) {
