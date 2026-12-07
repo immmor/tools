@@ -65,21 +65,10 @@ document.addEventListener('DOMContentLoaded', () => {
             { avatar: 'static/cs4.webp', 'zh-CN': '璐璐', 'en-US': 'Lulu', 'ja-JP': 'ルル', 'ko-KR': '루루', 'ru-RU': 'Лулу', 'es-ES': 'Lulu', 'vi-VN': 'Lulu', 'ar-SA': 'لولو' },
             { avatar: 'static/cs5.webp', 'zh-CN': '安娜', 'en-US': 'Anna', 'ja-JP': 'アンナ', 'ko-KR': '안나', 'ru-RU': 'Анна', 'es-ES': 'Anna', 'vi-VN': 'Anna', 'ar-SA': 'آ나' }
         ];
-        // 预加载并预解码全部客服头像：保留引用防止解码结果被回收，头像与消息同帧出现，避免慢半拍
-        const avatarCache = AGENTS.map((a) => {
-            const img = new Image();
-            img.decoding = 'sync';
-            img.src = a.avatar;
-            if (img.decode) img.decode().catch(() => {});
-            return img;
-        });
+        // 预加载全部客服头像到浏览器缓存：避免每次打开客服/每条消息都重新请求图片，头像即时从本地显示
+        AGENTS.forEach((a) => { const img = new Image(); img.decoding = 'async'; img.src = a.avatar; });
         let currentAgentIndex = 0;
-        const pickAgent = () => {
-            currentAgentIndex = Math.floor(Math.random() * AGENTS.length);
-            // 选好客服后立即同步头部头像，避免打开弹窗时才替换图片造成延迟
-            const headerAvatar = document.getElementById('support-agent-avatar');
-            if (headerAvatar) headerAvatar.src = (AGENTS[currentAgentIndex] || AGENTS[0]).avatar;
-        };
+        const pickAgent = () => { currentAgentIndex = Math.floor(Math.random() * AGENTS.length); };
         const agentName = (lang) => { const a = AGENTS[currentAgentIndex]; return a ? (a[lang] || a['zh-CN']) : ''; };
         const agentAvatar = () => { const a = AGENTS[currentAgentIndex]; return (a && a.avatar) || 'static/cs1.webp'; };
         // 用户头像：已登录显示欢迎页 logo，未登录显示用户图标
@@ -90,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 username = (u && u.username) || '';
             } catch (e) { /* 忽略解析异常，按未登录处理 */ }
             const inner = username
-                ? `<img src="static/phantom-favicon.svg" alt="" class="w-5 h-5 object-contain">`
+                ? `<img src="static/phantom-avatar.svg" alt="" class="w-5 h-5 object-contain" decoding="async">`
                 : `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
             return `<span class="support-user-avatar shrink-0" aria-hidden="true">${inner}</span>`;
         };
@@ -272,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
             div.id = 'support-typing-indicator';
             div.className = 'flex gap-3 support-bot-message';
             div.innerHTML = `
-                <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="sync">
+                <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="async">
                 <div class="max-w-[80%] js-bubble-wrap">
                     <div class="support-bubble px-4 py-3 text-sm flex gap-1">
                         <span class="w-2 h-2 bg-zinc-500 rounded-full animate-bounce" style="animation-delay: ${Math.random() * 200}ms"></span>
@@ -414,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 div = document.createElement('div');
                 div.className = 'flex gap-3 support-bot-message';
                 div.innerHTML = `
-                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="sync">
+                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="async">
                     <div class="max-w-[80%] js-bubble-wrap">
                         <div class="support-bubble px-4 py-3 text-sm"></div>
                     </div>
@@ -659,7 +648,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             } else if (isSupport) {
                 div.innerHTML = `
-                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="sync">
+                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="async">
                     <div class="max-w-[80%] js-bubble-wrap">
                         <span style="display:inline-block;font-size:10px;color:var(--neon-blue);opacity:.75;margin-bottom:4px;">客服</span>
                         <div class="support-bubble px-4 py-3 text-sm bg-[#22c55e26] border border-[#22c55e80]">${text}</div>
@@ -667,7 +656,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             } else {
                 div.innerHTML = `
-                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="sync">
+                    <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="async">
                     <div class="max-w-[80%] js-bubble-wrap">
                         <div class="support-bubble px-4 py-3 text-sm">${text}</div>
                     </div>
@@ -697,7 +686,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const div = document.createElement('div');
             div.className = 'flex gap-3 support-bot-message';
             div.innerHTML = `
-                <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="sync">
+                <img src="${agentAvatar()}" alt="客服" class="w-8 h-8 rounded-full object-cover shrink-0" decoding="async">
                 <div class="max-w-[80%] js-bubble-wrap">
                     <div class="support-bubble px-4 py-3 text-sm">
                         <span class="support-related-label">${moreInfoLabel}</span>
