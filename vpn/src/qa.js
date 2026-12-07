@@ -71,6 +71,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const pickAgent = () => { currentAgentIndex = Math.floor(Math.random() * AGENTS.length); };
         const agentName = (lang) => { const a = AGENTS[currentAgentIndex]; return a ? (a[lang] || a['zh-CN']) : ''; };
         const agentAvatar = () => { const a = AGENTS[currentAgentIndex]; return (a && a.avatar) || 'static/cs1.webp'; };
+        // 用户头像：已登录显示欢迎页 logo，未登录显示用户图标
+        const userAvatarHtml = () => {
+            let username = '';
+            try {
+                const u = window.userInfo || JSON.parse(localStorage.getItem('userInfo') || '{}');
+                username = (u && u.username) || '';
+            } catch (e) { /* 忽略解析异常，按未登录处理 */ }
+            const inner = username
+                ? `<img src="static/phantom-favicon.svg" alt="" class="w-5 h-5 object-contain">`
+                : `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+            return `<span class="support-user-avatar shrink-0" aria-hidden="true">${inner}</span>`;
+        };
         const TITLE_TEMPLATES = {
             'zh-CN': '客服{name}', 'en-US': 'Support {name}', 'ja-JP': 'サポート・{name}',
             'ko-KR': '고객지원 {name}', 'ru-RU': 'Поддержка {name}', 'es-ES': 'Soporte {name}',
@@ -632,9 +644,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="max-w-[80%] js-bubble-wrap">
                         <div class="support-bubble px-4 py-3 text-sm">${text}</div>
                     </div>
-                    <span class="support-user-avatar shrink-0" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    </span>
+                    ${userAvatarHtml()}
                 `;
             } else if (isSupport) {
                 div.innerHTML = `
