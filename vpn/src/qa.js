@@ -490,6 +490,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         document.getElementById('complaint-btn')?.click();
                         SupportModule.close();
                     };
+                case 'openCustom':
+                    return () => {
+                        if (typeof openCustomNodeModal === 'function') openCustomNodeModal();
+                        SupportModule.close();
+                    };
                 case 'openComplaint':
                     return async () => {
                         isLeaveMessageMode = true;
