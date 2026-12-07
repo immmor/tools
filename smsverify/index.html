@@ -504,6 +504,13 @@
 
     let activationHistory = [];
 
+    // D1 的 created_at 是 UTC 文本 'YYYY-MM-DD HH:MM:SS'，统一转成本地时间显示
+    function formatSmsTime(s) {
+      if (!s) return '';
+      const d = new Date(String(s).replace(' ', 'T') + 'Z');
+      return isNaN(d.getTime()) ? s : d.toLocaleString();
+    }
+
     // 从数据库加载接码记录（真实持久化，不懒加载：一次性拉取全部）
     async function loadSmsHistory() {
       if (!currentUser) return;
@@ -511,11 +518,12 @@
         const j = await (await api('/api/sms/history', { action: 'list', username: currentUser.username })).json();
         if (j && j.success && Array.isArray(j.history)) {
           activationHistory = j.history.map(r => ({
+            hid: r.id,
             service: r.service,
             country: r.country,
             number: r.number,
             code: r.code || '',
-            time: r.created_at || '',
+            time: formatSmsTime(r.created_at),
             cost: '$' + Number(r.cost || 0).toFixed(2)
           }));
           renderHistoryTable();
@@ -942,17 +950,6 @@
         startNumberTimer(an);
         // 租号即写入一条待接收记录（即使暂时没收到验证码也会保留）
         an.historyId = await rentSmsRecord(an);
-        const lookId = an.historyId != null ? an.historyId : ('c_' + an.id);
-        activationHistory.unshift({
-          hid: lookId,
-          service: an.service,
-          country: an.img ? an.country : `${an.flag || '🏳️'} ${an.country}`,
-          number: an.number,
-          code: '',
-          time: new Date().toLocaleString(),
-          cost: `$${an.cost.toFixed(2)}`
-        });
-        renderHistoryTable();
         // 同一时刻只允许一个全局轮询，任一号码勾选「自动」即开启
         if (activeNumbers.some(a => a.autoPoll)) startSmsPolling();
 
@@ -1190,7 +1187,10 @@
     // --- MODAL CONTROLS ---
     function toggleHistoryModal() {
       const modal = document.getElementById('historyModal');
+      const opening = modal.classList.contains('hidden');
       modal.classList.toggle('hidden');
+      // 每次打开都重新拉取后端记录，避免前端本地记录与数据库不一致
+      if (opening) loadSmsHistory();
     }
 
     // --- AUTH (登录 / 注册；登录态以混淆后的 p_token 存储，明文 userInfo 不落盘) ---

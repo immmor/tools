@@ -542,17 +542,15 @@ async function smsCookieRefresh(env) {
     'user-agent': SMS_UA, 'x-requested-with': 'XMLHttpRequest',
     'cookie': 'cy_soft_session=jj6qg4qbdengu1v4jnnr48ga95nhhv2m;'
   };
-  await fetch('https://smsactive.org/login', {
+  // 登录 POST 会直接下发新的 cy_soft_session / cy_remember_token
+  const r = await fetch('https://smsactive.org/login', {
     method: 'POST', headers: h, signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({
       emailInput: env.SMSACTIVATE_EMAIL || 'ninenine000099@gmail.com',
       passwordInput: env.SMSACTIVATE_PASSWORD || 'Wang123.'
     }).toString()
   });
-  // login.js: POST 不下发 cookie，登录后 GET panel 才拿到续期的 set-cookie
-  const r = await fetch('https://smsactive.org/index.php/panel', { headers: h, signal: AbortSignal.timeout(10000) });
-  const sc = r.headers.get('set-cookie') || '';
-  const cy = (sc.match(/cy_[a-z_]+=[^;,\s]+/g) || []).join('; ');
+  const cy = ((r.headers.get('set-cookie') || '').match(/cy_[a-z_]+=[^;,\s]+/g) || []).join('; ');
   if (!cy) throw new Error('重新登录未拿到有效 cookie');
   smsCookie = cy + ';';
   return smsCookie;
@@ -571,14 +569,13 @@ async function smsFetch(env, apiPath) {
       'cookie': smsCookie || env.SMSACTIVATE_COOKIE || DEFAULT_SMS_COOKIE
     }
   });
+  // 登录态失效时上游回 200 + 首页 HTML，不是 401，按响应体是否以 < 开头判断
+  const expired = async (res) => res.status === 401 || /^\s*</.test(await res.clone().text());
   let r = await call();
-  if (r.status === 401) {
-    try {
-      await smsCookieRefresh(env);
-      r = await call();
-    } catch (e) {
-      console.error('smsactivate 重新登录失败:', e);
-    }
+  if (await expired(r)) {
+    await smsCookieRefresh(env);
+    r = await call();
+    if (await expired(r)) throw new Error('smsactivate 登录态失效，自动续期后仍是登录页');
   }
   return r;
 }
@@ -626,33 +623,34 @@ function verifySign(method, target, bodyStr, ts, nc, fp) {
 }
 
 // ========== App 更新配置：版本号与更新日志由开发者手动维护 ==========
-// 下载链接固定指向 R2 的 latest/ 目录（文件名已去掉版本号，由 CI 生成别名）
+// 下载链接固定指向 R2 的 latest/ 目录，文件名带版本号，避免命中上一版缓存
 // 优先匹配 platform-arch，找不到时回退到 platform
 // iOS 暂无安装包，不放进下载表
 const R2_DOWNLOAD_BASE = 'https://download.funbua.uk/latest';
+const APP_UPDATE_VERSION = '1.2.3';
 const APP_UPDATE = {
-  version: '1.2.3',
+  version: APP_UPDATE_VERSION,
   // 强制更新：设置版本号后，本地版本与之不一致时必须更新，弹窗不可关闭；留空表示不强制
   // 例：forceUpdateVersion: '1.2.2' 表示低于/不等于 1.2.2 的用户必须更新
   forceUpdateVersion: '1.2.3',
   downloads: {
     // Android
-    'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-android-arm64.apk`,
-    'android-armv7': `${R2_DOWNLOAD_BASE}/Phantom-android-armv7.apk`,
-    'android-x64': `${R2_DOWNLOAD_BASE}/Phantom-android-x64.apk`,
-    android: `${R2_DOWNLOAD_BASE}/Phantom-android-arm64.apk`,
+    'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-arm64.apk`,
+    'android-armv7': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-armv7.apk`,
+    'android-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-x64.apk`,
+    android: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-arm64.apk`,
     // macOS
-    'macos-arm64': `${R2_DOWNLOAD_BASE}/Phantom-macos-arm64.dmg`,
-    'macos-x64': `${R2_DOWNLOAD_BASE}/Phantom-macos-x64.dmg`,
-    macos: `${R2_DOWNLOAD_BASE}/Phantom-macos-arm64.dmg`,
+    'macos-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-arm64.dmg`,
+    'macos-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-x64.dmg`,
+    macos: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-arm64.dmg`,
     // Windows
-    'windows-x64': `${R2_DOWNLOAD_BASE}/Phantom-windows-x64.exe`,
-    'windows-arm64': `${R2_DOWNLOAD_BASE}/Phantom-windows-arm64.exe`,
-    windows: `${R2_DOWNLOAD_BASE}/Phantom-windows-x64.exe`,
+    'windows-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-x64.exe`,
+    'windows-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-arm64.exe`,
+    windows: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-x64.exe`,
     // Linux
-    'linux-x64': `${R2_DOWNLOAD_BASE}/Phantom-linux-x64.deb`,
-    'linux-arm64': `${R2_DOWNLOAD_BASE}/Phantom-linux-arm64.deb`,
-    linux: `${R2_DOWNLOAD_BASE}/Phantom-linux-x64.deb`
+    'linux-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-x64.deb`,
+    'linux-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-arm64.deb`,
+    linux: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-x64.deb`
   },
   changelog: [
     '视觉与交互体验优化',
