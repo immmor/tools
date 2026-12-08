@@ -4071,16 +4071,6 @@ ${contract.contract_content.replace(/<script[^>]*>.*?<\/script>/gi, '')}
           
           const now = new Date();
           
-          const linkConfig = await DB
-            .prepare('SELECT key, value FROM link WHERE key IN (?, ?, ?, ?)')
-            .bind('clash_monthly', 'v2ray_monthly', 'clash_yearly', 'v2ray_yearly')
-            .all();
-          
-          const config = {};
-          linkConfig.results.forEach(row => {
-            config[row.key] = row.value;
-          });
-          
           const user = await DB
             .prepare('SELECT username, v_expire_date, v_token, v_link_clash, v_link_v2ray FROM user WHERE username = ?')
             .bind(username)
@@ -4097,8 +4087,8 @@ ${contract.contract_content.replace(/<script[^>]*>.*?<\/script>/gi, '')}
           const newVToken = generateVToken();
           
           const result = await DB
-            .prepare('UPDATE user SET v_token = ?, v_link_clash = ?, v_link_v2ray = ? WHERE username = ?')
-            .bind(newVToken, config.clash_monthly, config.v2ray_monthly, username)
+            .prepare('UPDATE user SET v_token = ? WHERE username = ?')
+            .bind(newVToken, username)
             .run();
           
           if (result.success && result.meta.changes > 0) {
@@ -4455,6 +4445,19 @@ ${contract.contract_content.replace(/<script[^>]*>.*?<\/script>/gi, '')}
           }
         }
         return resJson({ code: 200, data: results });
+      }
+
+      // ========== 检测任意订阅链接（节点链接用，无需用户名） ==========
+      if (path === '/api/check-link' && request.method === 'GET') {
+        const link = url.searchParams.get('url');
+        if (!link) return resJson({ code: 400, msg: '缺少url参数' }, 400);
+        try {
+          const res = await fetch(link);
+          const info = res.headers.get('subscription-userinfo');
+          return resJson({ code: 200, data: { link, subscription_userinfo: info, ok: res.ok, status: res.status } });
+        } catch (err) {
+          return resJson({ code: 200, data: { link, error: err.message } });
+        }
       }
 
       // ========== 获取所有节点链接 ==========
