@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEURO-NEXUS // AI & Agent 认知星图学习平台</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            void: '#07080C',
+            surface: '#0E1118',
+            glass: 'rgba(17, 21, 32, 0.72)',
+            cyanNeon: '#00F0FF',
+            voltYellow: '#E2FF00',
+            magentaPulse: '#FF2A85',
+            emeraldCore: '#10B981',
+            violetNode: '#A855F7',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 自定义滚动条与基础暗黑玻璃样式 */
+    :root {
+      --cyan-neon: #00F0FF;
+      --volt-yellow: #E2FF00;
+      --bg-void: #07080C;
+    }
+
+    body {
+      background-color: var(--bg-void);
+      color: #F3F4F6;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.06) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(226, 255, 0, 0.04) 0%, transparent 45%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+
+    /* 磨砂玻璃面板 */
+    .glass-panel {
+      background: rgba(14, 17, 25, 0.78);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .glass-card {
+      background: linear-gradient(145deg, rgba(22, 27, 39, 0.75) 0%, rgba(12, 15, 23, 0.88) 100%);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(0, 240, 255, 0.45);
+      box-shadow: 0 12px 32px -8px rgba(0, 240, 255, 0.18);
+    }
+
+    /* 瑞士排版粗线分割 */
+    .swiss-border-b {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* 隐藏所有滚动条 */
+    * {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    *::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    /* 3D 闪卡翻转动画 */
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+    .preserve-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .rotate-y-180 {
+      transform: rotateY(180deg);
+    }
+
+    /* 呼吸脉冲灯 */
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .animate-pulse-dot {
+      animation: pulseGlow 2.4s infinite ease-in-out;
+    }
+
+    /* 抽屉滑入 */
+    .drawer-enter {
+      transform: translateX(0%);
+    }
+    .drawer-exit {
+      transform: translateX(105%);
+    }
+
+    /* 代码块高亮风格 */
+    pre code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="min-h-screen h-dvh flex flex-col overflow-hidden selection:bg-cyanNeon selection:text-void">
+
+  <!-- =========================================================================
+       [数据层 / KNOWLEDGE REGISTRY] - 知识数据与视图完全解耦
+       说明：你可以随时直接修改下方的 JSON 数组添加新知识点，或使用右上角
+       「+ 注入知识 / JSON」按钮在线添加、导入与导出。
+       Schema 规范：
+       - id: 唯一字符串标识
+       - category: 领域分类 ('LLM 底层原理' | 'AI Agent 架构' | 'RAG 与记忆系统' | '工具调用与 MCP 协议' | 'Multi-Agent 协同')
+       - title: 知识点主标题
+       - subtitle: 英文/架构副标题
+       - difficulty: 难度等级 (1: 基础 | 2: 进阶 | 3: 硬核架构)
+       - tags: 标签数组
+       - summary: 一句话核心摘要
+       - connections: 关联的其他节点 id 数组（用于构建星系突触连线）
+       - content: {
+           overview: 核心原理解析（支持简易 Markdown 段落与列表）,
+           architecture: 架构工作流拆解步骤数组,
+           codeTitle: 代码/Prompt 演练标题,
+           codeSnippet: 可直接运行或复制的实战代码 / Prompt 模板,
+           quiz: {
+             question: 随堂测试题目,
+             options: 选项数组 (4项),
+             answerIndex: 正确答案索引 (0-3),
+             explanation: 答案解析
+           }
+         }
+       - flashcard: {
+           front: 闪卡正面问题,
+           back: 闪卡背面核心要点与记忆口诀
+         }
+       ========================================================================= -->
+  <script id="knowledge-data" type="application/json">
+  [
+    {
+      "id": "transformer-attention",
+      "category": "LLM 底层原理",
+      "title": "Transformer 与自注意力机制",
+      "subtitle": "SELF-ATTENTION & TOKENIZATION ARCHITECTURE",
+      "difficulty": 2,
+      "tags": ["Attention", "QKV矩阵", "Token", "上下文窗口"],
+      "summary": "现代大语言模型的基石，通过 Query-Key-Value 矩阵并行计算序列中任意两个 Token 之间的语义关联权重。",
+      "connections": ["prompt-cot", "rag-architecture", "agent-memory"],
+      "content": {
+        "overview": "Transformer 彻底抛弃了循环神经网络（RNN）的顺序计算限制，依靠**多头自注意力机制（Multi-Head Self-Attention）**实现全局并行语义理解。模型首先将文本切分为 Token 并映射为高维向量（Embedding），叠加位置编码（RoPE 等）后，在每一层中动态计算当前词对上下文所有词的关注度。",
+        "architecture": [
+          "1. Tokenization & Embedding：将自然语言切分为子词单元并转化为稠密向量。",
+          "2. Q / K / V 线性投影：每个 Token 生成查询向量 (Query)、键向量 (Key) 和值向量 (Value)。",
+          "3. 缩放点积注意力：计算 Attention(Q,K,V) = softmax(QK^T / √d_k)V，捕获长距离依赖。",
+          "4. KV Cache 推理加速：自回归生成时缓存历史 Token 的 K 和 V 矩阵，避免重复计算。"
+        ],
+        "codeTitle": "Scaled Dot-Product Attention 核心公式实现 (Python / NumPy)",
+        "codeSnippet": "import numpy as np\n\ndef self_attention(Q, K, V, mask=None):\n    d_k = Q.shape[-1]\n    # 1. 计算 Q 与 K^T 的点积并缩放，防止梯度消失\n    scores = np.matmul(Q, K.transpose(-1, -2)) / np.sqrt(d_k)\n    \n    # 2. Causal Mask：确保自回归生成时只能看到过去的 Token\n    if mask is not None:\n        scores = np.where(mask == 0, -1e9, scores)\n        \n    # 3. Softmax 归一化得到注意力权重矩阵\n    weights = np.exp(scores - np.max(scores, axis=-1, keepdims=True))\n    weights /= np.sum(weights, axis=-1, keepdims=True)\n    \n    return np.matmul(weights, V), weights",
+        "quiz": {
+          "question": "在 Transformer 自注意力公式 Attention(Q,K,V) = softmax(QK^T / √d_k)V 中，为什么要除以 √d_k？",
+          "options": [
+            "减少模型参数量以降低显存占用",
+            "防止点积结果过大导致 Softmax 进入梯度极小的饱和区",
+            "将输出向量强制归一化为正交矩阵",
+            "替代位置编码（Positional Encoding）的作用"
+          ],
+          "answerIndex": 1,
+          "explanation": "当维度 d_k 较大时，Q 和 K 的点积方差会随 d_k 线性增大，导致 Softmax 函数输出接近 one-hot 分布，反向传播梯度趋近于 0。"
+        }
+      },
+      "flashcard": {
+        "front": "简述 Transformer 中 Q (Query)、K (Key)、V (Value) 的直觉类比与 KV Cache 的作用？",
+        "back": "Q 是当前词发出的「检索需求」，K 是上下文各词的「索引标签」，V 是实际携带的「语义内容」。KV Cache 通过缓存已生成 Token 的 K/V 向量，将自回归解码复杂度从 O(N²) 降至 O(N)。"
+      }
+    },
+    {
+      "id": "prompt-cot",
+      "category": "LLM 底层原理",
+      "title": "思维链与推理增强 (CoT & ToT)",
+      "subtitle": "CHAIN-OF-THOUGHT & TREE OF THOUGHTS",
+      "difficulty": 1,
+      "tags": ["CoT", "ToT", "Test-Time Compute", "系统提示词"],
+      "summary": "通过引导模型显式输出中间推理步骤，将复杂多跳问题拆解为线性或树状推理路径，释放推理期算力潜能。",
+      "connections": ["transformer-attention", "react-paradigm", "agent-reflection"],
+      "content": {
+        "overview": "大语言模型本质上是基于概率的 Next-Token Predictor。当直接要求输出复杂逻辑答案时，模型缺乏足够的「计算草稿纸」。**思维链（Chain-of-Thought, CoT）**通过让模型生成中间推理 Token，实质上为模型提供了动态的工作记忆，而 **思维树（Tree of Thoughts, ToT）** 则进一步引入广度/深度优先搜索与自我评估剪枝。",
+        "architecture": [
+          "1. Zero-Shot CoT：通过触发词（如 'Let's think step by step'）激活隐式推理路径。",
+          "2. Few-Shot CoT：提供带有完整拆解逻辑的示范样本（Exemplars），对齐推理格式。",
+          "3. Self-Consistency（自洽性采样）：并行采样多条推理链，通过多数投票选出最稳健答案。",
+          "4. Tree of Thoughts：生成多个候选思维分支，利用评估器打分并支持回溯（Backtracking）。"
+        ],
+        "codeTitle": "结构化 System Prompt 推理模板 (XML 分层规范)",
+        "codeSnippet": "<system_instructions>\n  你是一位严谨的系统架构师。在回答前，必须严格遵循以下推理协议：\n  <thinking_protocol>\n    1. [问题解构] 明确用户约束条件与潜在边界异常。\n    2. [方案推演] 列出至少两种技术路径并对比时间/空间复杂度。\n    3. [自我质疑] 检查推演中是否存在幻觉或遗漏的依赖项。\n  </thinking_protocol>\n  请将推理过程包裹在 <thought> 标签中，最终结论输出在 <answer> 标签中。\n</system_instructions>",
+        "quiz": {
+          "question": "相比于标准 CoT（思维链），Tree of Thoughts (ToT) 最大的架构突破是什么？",
+          "options": [
+            "完全不需要任何提示词即可运行",
+            "支持多分支探索、状态评估以及失败路径的回溯（Backtracking）",
+            "将推理速度提升了 100 倍",
+            "仅适用于图像生成模型"
+          ],
+          "answerIndex": 1,
+          "explanation": "标准 CoT 是单向线性的（一旦某步出错后续全盘皆输），而 ToT 构建了推理搜索树，允许模型评估中间状态并在遇到死胡同时回溯。"
+        }
+      },
+      "flashcard": {
+        "front": "为什么输出「中间推理步骤（CoT）」能显著提升 LLM 的数学与逻辑准确率？",
+        "back": "因为 LLM 每生成一个 Token 都要经过完整的前向传播。输出中间步骤相当于把隐式计算外化为上下文 Token，使后续 Token 的注意力机制可以直接读取前面的中间结论作为计算草稿。"
+      }
+    },
+    {
+      "id": "agent-core-architecture",
+      "category": "AI Agent 架构",
+      "title": "AI Agent 核心控制循环架构",
+      "subtitle": "PERCEPTION · PLANNING · MEMORY · ACTION",
+      "difficulty": 1,
+      "tags": ["Autonomous Agent", "Planning", "认知架构", "控制闭环"],
+      "summary": "超越单轮对话机器人，以 LLM 为大脑核心，融合规划拆解、长短期记忆与工具执行器的自治智能体闭环。",
+      "connections": ["react-paradigm", "agent-memory", "function-calling", "multi-agent-orchestration"],
+      "content": {
+        "overview": "如果说传统 LLM 是「缸中之脑」，那么 **AI Agent（智能体）** 就是赋予了大脑感官、记忆与手脚的自主系统。一个生产级 Agent 遵循经典的 **感知（Perception）→ 规划（Planning）→ 记忆（Memory）→ 行动（Action）** 闭环，能够根据环境反馈动态调整策略直至达成目标。",
+        "architecture": [
+          "1. Perception（感知层）：接收多模态用户输入、环境状态变更、API 回调与系统事件。",
+          "2. Planning（规划中枢）：进行任务拆解（Subgoal Decomposition）、子任务依赖排序与反思修正。",
+          "3. Memory（记忆模块）：结合当前上下文（Working Memory）与跨会话知识库（Long-Term Memory）。",
+          "4. Action（执行器）：通过 Function Calling、代码解释器（Code Interpreter）或浏览器操作改变外部环境。"
+        ],
+        "codeTitle": "极简自治 Agent 事件循环伪代码 (Python)",
+        "codeSnippet": "class AutonomousAgent:\n    def __init__(self, llm, tools, memory):\n        self.llm = llm\n        self.tools = {t.name: t for t in tools}\n        self.memory = memory\n\n    def run(self, goal: str, max_steps: int = 10):\n        self.memory.add(\"user\", goal)\n        for step in range(max_steps):\n            context = self.memory.retrieve_context()\n            decision = self.llm.plan_next_step(context, list(self.tools.values()))\n            \n            if decision.is_final_answer:\n                return decision.content\n                \n            # 执行工具并捕获环境观察结果 (Observation)\n            tool_result = self.tools[decision.tool_name].execute(**decision.args)\n            self.memory.add(\"observation\", f\"[{decision.tool_name}] -> {tool_result}\")\n        raise TimeoutError(\"Agent exceeded max reasoning steps\")",
+        "quiz": {
+          "question": "区分普通 LLM 工作流（Workflow）与自治 AI Agent 的核心标志是什么？",
+          "options": [
+            "是否使用了参数量大于 70B 的模型",
+            "模型是否具备根据环境反馈动态决定下一步控制流（循环、分支、工具选择）的自主权",
+            "前端界面是否采用了流式打字机输出",
+            "是否连接了关系型数据库"
+          ],
+          "answerIndex": 1,
+          "explanation": "Workflow 的路径是开发者预先硬编码写死的，而 Agent 由模型充当动态路由器，依据每一步的 Observation 自主决定后续动作。"
+        }
+      },
+      "flashcard": {
+        "front": "OpenAI 研究员 Lilian Weng 提出的经典 AI Agent 公式包含哪四大核心组件？",
+        "back": "Agent = LLM (核心大脑) + Planning (任务拆解与反思) + Memory (短期上下文与长期向量存储) + Tool Use (外部工具与 API 调用能力)。"
+      }
+    },
+    {
+      "id": "react-paradigm",
+      "category": "AI Agent 架构",
+      "title": "ReAct 推理与行动交错范式",
+      "subtitle": "REASONING + ACTING INTERLEAVED LOOP",
+      "difficulty": 2,
+      "tags": ["ReAct", "Thought-Action-Observation", "幻觉抑制"],
+      "summary": "将内在逻辑推理（Thought）与外部环境交互（Action / Observation）交替编织，有效消除事实幻觉并提升可解释性。",
+      "connections": ["prompt-cot", "agent-core-architecture", "function-calling"],
+      "content": {
+        "overview": "纯推理（CoT）容易在缺乏外部实时信息时产生「一本正经胡说八道」的幻觉；纯行动（Act-only）则缺乏宏观规划，容易在工具调用失败时陷入死循环。**ReAct（Reasoning + Acting）** 强制模型在每次调用工具前先写出推理依据（Thought），执行动作（Action）后读取环境返回值（Observation），形成可追溯的认知轨迹。",
+        "architecture": [
+          "1. Thought（思考）：分析当前已知信息与目标差距，决定需要查询什么或调用哪个工具。",
+          "2. Action（行动）：输出标准化的工具名称与调用参数（如 Search['2026年量子计算突破']）。",
+          "3. Observation（观察）：系统截获 Action 并在沙箱执行，将真实返回结果注入 Prompt 尾部。",
+          "4. 循环迭代：重复 T → A → O 直到模型在 Thought 中确认信息充分，输出 Final Answer。"
+        ],
+        "codeTitle": "ReAct 轨迹示例 (Thought -> Action -> Observation)",
+        "codeSnippet": "Question: 东京目前的气温是多少？是否适合穿风衣？\n\nThought 1: 我需要获取东京当前的实时天气数据，不能凭记忆猜测。\nAction 1: get_current_weather(city=\"Tokyo\", unit=\"celsius\")\nObservation 1: {\"temp\": 14, \"condition\": \"Partly Cloudy\", \"wind\": \"18 km/h\"}\n\nThought 2: 东京目前 14°C 且有微风，体感偏凉，风衣非常合适。我已掌握足够信息。\nFinal Answer: 东京目前气温 14°C，多云微风，非常适合穿着风衣出行。",
+        "quiz": {
+          "question": "在标准的 ReAct 循环中，Observation（观察结果）是由谁生成的？",
+          "options": [
+            "由大语言模型自己预测并补全生成",
+            "由外部运行时环境（Runtime）执行工具后真实返回并注入上下文的",
+            "由用户手动在聊天框输入",
+            "由向量数据库自动随机抽取"
+          ],
+          "answerIndex": 1,
+          "explanation": "模型在输出 Action 后必须触发 Stop Sequence 暂停生成，由外部宿主程序执行工具并把真实 Observation 拼接进历史记录，再唤醒模型继续推理。"
+        }
+      },
+      "flashcard": {
+        "front": "ReAct 范式中的 T-A-O 循环分别代表什么？它如何解决纯 CoT 的痛点？",
+        "back": "T-A-O 代表 Thought（思考）、Action（行动）、Observation（观察）。它通过外部工具获取实时客观事实（Grounding），弥补了纯 CoT 只能依赖参数化旧知识而产生幻觉的缺陷。"
+      }
+    },
+    {
+      "id": "function-calling",
+      "category": "工具调用与 MCP 协议",
+      "title": "Function Calling 与结构化输出",
+      "subtitle": "TOOL USE & JSON SCHEMA CONSTRAINED DECODING",
+      "difficulty": 2,
+      "tags": ["Function Calling", "JSON Schema", "受限解码", "Tool Use"],
+      "summary": "让概率生成的语言模型稳定输出符合严格 JSON Schema 的函数调用指令，打通 AI 与确定性软件工程的边界。",
+      "connections": ["agent-core-architecture", "react-paradigm", "mcp-protocol"],
+      "content": {
+        "overview": "早期的 Agent 依赖正则表达式从自然语言中提取参数，极易因格式偏差而崩溃。现代 LLM 通过微调与**受限解码（Constrained Decoding / Grammar-guided Generation）**，在推理时动态屏蔽不符合目标 JSON Schema 的 Token 概率，确保模型 100% 输出合法的函数名与强类型参数。",
+        "architecture": [
+          "1. Tool Definition：使用 JSON Schema 描述工具名称、功能语义及参数类型/必填项。",
+          "2. Intent & Slot Filling：模型判断用户意图是否命中工具，并从上下文抽取结构化参数。",
+          "3. Parallel Tool Calling：单轮推理同时发射多个互不依赖的工具调用请求，大幅降低延迟。",
+          "4. Tool Execution & Callback：宿主应用校验参数权限、执行业务代码并将结果回传给模型。"
+        ],
+        "codeTitle": "标准 OpenAI / 通用 Tool Schema 定义示例",
+        "codeSnippet": "{\n  \"type\": \"function\",\n  \"function\": {\n    \"name\": \"query_portfolio_risk\",\n    \"description\": \"计算指定资产组合在极端市场压力下的 VaR 风险敞口\",\n    \"strict\": true,\n    \"parameters\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"portfolio_id\": { \"type\": \"string\", \"description\": \"组合唯一编号，如 PF-902\" },\n        \"confidence_level\": { \"type\": \"number\", \"enum\": [0.95, 0.99] },\n        \"horizon_days\": { \"type\": \"integer\", \"minimum\": 1, \"maximum\": 30 }\n      },\n      \"required\": [\"portfolio_id\", \"confidence_level\", \"horizon_days\"],\n      \"additionalProperties\": false\n    }\n  }\n}",
+        "quiz": {
+          "question": "现代大模型 API 中的 `strict: true`（严格结构化输出）底层通常依赖什么技术实现 100% 格式合规？",
+          "options": [
+            "在输出后不断重试直到格式正确为止",
+            "基于有限状态机（FSM）或上下文无关文法（CFG）的受限 Token 采样（Constrained Decoding）",
+            "把模型温度（Temperature）设为 2.0",
+            "使用人工客服在后台实时修正 JSON"
+          ],
+          "answerIndex": 1,
+          "explanation": "受限解码会将 JSON Schema 编译为状态机，在每个 Token 生成步把违反语法规则的 Token logit 设为负无穷，从而在数学上保证输出合法。"
+        }
+      },
+      "flashcard": {
+        "front": "Function Calling 执行过程中，大模型会直接运行外部 API 吗？",
+        "back": "不会！模型仅输出「想要调用的函数名和 JSON 参数」这一结构化意图；真正执行网络请求或数据库操作的是我们的本地宿主应用（Host App），随后再将结果喂回给模型。"
+      }
+    },
+    {
+      "id": "mcp-protocol",
+      "category": "工具调用与 MCP 协议",
+      "title": "MCP (Model Context Protocol) 协议",
+      "subtitle": "USB-C FOR AI AGENTS · HOST / CLIENT / SERVER",
+      "difficulty": 2,
+      "tags": ["MCP", "Anthropic", "JSON-RPC", "上下文标准化"],
+      "summary": "AI 领域的「USB-C 通用接口标准」，通过解耦宿主应用与数据源/工具服务器，彻底终结 M×N 集成碎片化难题。",
+      "connections": ["function-calling", "rag-architecture", "agent-core-architecture"],
+      "content": {
+        "overview": "过去，每当有 M 个 AI 应用（IDE、桌面助手、Agent 平台）需要连接 N 个数据源（GitHub、Postgres、Slack、本地文件），开发者必须编写 M×N 个定制适配器。**MCP（Model Context Protocol）** 基于 JSON-RPC 2.0 定义了一套开放标准，让任意 MCP Client 都能即插即用地发现并调用任意 MCP Server 暴露的能力。",
+        "architecture": [
+          "1. MCP Host（宿主）：面向用户的 AI 应用容器（如 Claude Desktop、Cursor、自研 Agent 平台）。",
+          "2. MCP Client（客户端）：运行在 Host 内部，与单个 MCP Server 维持 1:1 有状态会话。",
+          "3. MCP Server（服务端）：轻量级进程，对外标准化暴露三大原语：Resources（只读数据）、Tools（可执行函数）、Prompts（预置提示词模板）。",
+          "4. Transport 层：本地进程通信采用 Stdio，远程分布式服务采用 Streamable HTTP / SSE。"
+        ],
+        "codeTitle": "MCP Server 暴露工具与资源的架构声明 (TypeScript 伪代码)",
+        "codeSnippet": "import { McpServer } from \"@modelcontextprotocol/sdk/server/mcp.js\";\nimport { z } from \"zod\";\n\nconst server = new McpServer({ name: \"enterprise-knowledge-mcp\", version: \"1.0.0\" });\n\n// 1. 暴露 Tool（模型可主动触发的动作）\nserver.tool(\"search_incident_logs\", { service: z.string(), severity: z.enum([\"P0\", \"P1\"]) },\n  async ({ service, severity }) => ({\n    content: [{ type: \"text\", text: `[${severity}] ${service}: 0 active alerts.` }]\n  })\n);\n\n// 2. 暴露 Resource（类似 REST GET 的结构化上下文资源）\nserver.resource(\"system-topology\", \"arch://prod/topology\", async (uri) => ({\n  contents: [{ uri: uri.href, text: \"Gateway -> Auth -> CoreAgentCluster\" }]\n}));",
+        "quiz": {
+          "question": "在 MCP（Model Context Protocol）架构中，Server 对外暴露的三大核心能力原语（Primitives）是什么？",
+          "options": [
+            "Models、Weights、Datasets",
+            "Resources（资源）、Tools（工具）、Prompts（提示词模板）",
+            "Containers、Pods、Services",
+            "HTML、CSS、JavaScript"
+          ],
+          "answerIndex": 1,
+          "explanation": "MCP 规范定义了三大原语：由应用控制的 Resources（上下文数据）、由模型控制的 Tools（可执行函数）以及由用户控制的 Prompts（交互工作流模板）。"
+        }
+      },
+      "flashcard": {
+        "front": "为什么说 MCP 协议是 AI 时代的「USB-C 接口」？它的三大核心原语是什么？",
+        "back": "它将 M 个 AI 宿主与 N 个外部工具的 M×N 定制适配复杂度降为 M+N。三大核心原语为：Resources（数据资源）、Tools（可调用工具）、Prompts（标准化提示模板）。"
+      }
+    },
+    {
+      "id": "rag-architecture",
+      "category": "RAG 与记忆系统",
+      "title": "高级 RAG 检索增强生成架构",
+      "subtitle": "HYBRID SEARCH · CHUNKING · RERANKING",
+      "difficulty": 2,
+      "tags": ["RAG", "Embedding", "向量数据库", "Rerank", "Hybrid Search"],
+      "summary": "为大模型外挂实时动态的私有知识库，通过语义分块、多路混合检索与交叉编码器重排，精准注入高信噪比上下文。",
+      "connections": ["transformer-attention", "agent-memory", "mcp-protocol"],
+      "content": {
+        "overview": "基础 Naive RAG 常常因为「切片破坏语义」或「向量相似度不等于逻辑相关性」导致检索噪音。现代 **Advanced / Agentic RAG** 引入了查询改写（Query Rewrite）、稠密向量 + 稀疏关键词（BM25）混合检索，以及高精度的 **Cross-Encoder Reranker（重排模型）**。",
+        "architecture": [
+          "1. Ingestion & Semantic Chunking：基于文档结构或语义相似度边界切分文本，保留父子文档索引（Parent-Child）。",
+          "2. Hybrid Search（混合检索）：并行执行 Dense Vector（语义相似）与 Sparse BM25（专有名词精确匹配），通过 RRF 算法融合结果。",
+          "3. Reranking（精排）：使用 Cross-Encoder 对 Top-50 候选片段与 Query 进行深度交互打分，精选 Top-5 送入 LLM。",
+          "4. Self-RAG / Corrective RAG：生成前评估检索文档的相关性，若置信度低则自动触发网络搜索回退。"
+        ],
+        "codeTitle": "RRF (Reciprocal Rank Fusion) 倒数秩融合算法 (Python)",
+        "codeSnippet": "def reciprocal_rank_fusion(vector_results: list[str], bm25_results: list[str], k: int = 60):\n    \"\"\"融合稠密向量检索与稀疏关键词检索的排名得分\"\"\"\n    fused_scores = {}\n    \n    for rank, doc_id in enumerate(vector_results):\n        fused_scores[doc_id] = fused_scores.get(doc_id, 0.0) + 1.0 / (k + rank + 1)\n        \n    for rank, doc_id in enumerate(bm25_results):\n        fused_scores[doc_id] = fused_scores.get(doc_id, 0.0) + 1.0 / (k + rank + 1)\n        \n    # 按融合总分降序排列，兼顾语义泛化与关键词精确命中\n    return sorted(fused_scores.items(), key=lambda x: x[1], reverse=True)",
+        "quiz": {
+          "question": "在现代 RAG 流水线中，为什么通常先用向量检索召回 Top-50，再用 Cross-Encoder Reranker 精排到 Top-5？",
+          "options": [
+            "因为向量数据库不支持返回少于 50 条数据",
+            "Bi-Encoder 向量检索速度快但丢失细粒度词间交互；Cross-Encoder 精度极高但计算慢，两阶段兼顾速度与精度",
+            "Reranker 可以自动修改原始数据库中的错误文本",
+            "为了增加 API 调用的 Token 消耗"
+          ],
+          "answerIndex": 1,
+          "explanation": "这是典型的工业级「粗排 + 精排」漏斗架构：双塔向量模型毫秒级检索海量库，交叉编码器对少量候选集做全注意力交互精排。"
+        }
+      },
+      "flashcard": {
+        "front": "什么是 Hybrid Search（混合检索）？为什么纯向量检索在企业知识库中常常不够用？",
+        "back": "Hybrid Search = 稠密向量检索（语义理解） + 稀疏检索如 BM25（关键词精确匹配）。纯向量检索对型号编号（如错误码 ERR-5092）、人名和专有名词不敏感，必须靠 BM25 互补。"
+      }
+    },
+    {
+      "id": "agent-memory",
+      "category": "RAG 与记忆系统",
+      "title": "Agent 分层记忆系统与遗忘曲线",
+      "subtitle": "EPISODIC · SEMANTIC · PROCEDURAL MEMORY",
+      "difficulty": 3,
+      "tags": ["Memory", "MemGPT", "情景记忆", "知识图谱", "上下文压缩"],
+      "summary": "借鉴认知心理学与操作系统虚拟内存思想，构建跨会话的短期工作记忆、情景事件记忆与结构化语义图谱记忆。",
+      "connections": ["agent-core-architecture", "rag-architecture", "agent-reflection"],
+      "content": {
+        "overview": "Context Window 再大也无法无限制塞入数月的交互历史，且「Lost in the Middle」现象会导致长上下文注意力衰减。成熟的 Agent 记忆架构（如 MemGPT / CoALA 框架）将记忆划分为**工作记忆、情景记忆、语义记忆与程序性记忆**，并通过后台异步反思进程不断将碎片对话提炼为结构化事实。",
+        "architecture": [
+          "1. Working Memory（工作记忆）：当前 Context Window 内的活跃对话、系统指令与临时草稿板（Scratchpad）。",
+          "2. Episodic Memory（情景记忆）：按时间线存储的历史交互事件与过往成功/失败任务轨迹。",
+          "3. Semantic Memory（语义记忆）：从对话中抽取的实体关系（Knowledge Graph）与用户画像偏好。",
+          "4. Memory Consolidation（记忆巩固）：后台异步任务定期合并冗余记忆、解决事实冲突并应用时间衰减权重。"
+        ],
+        "codeTitle": "基于时间衰减与重要性的混合记忆检索评分公式",
+        "codeSnippet": "import math\n\ndef compute_memory_score(cosine_sim: float, importance: float, hours_passed: float, decay_rate: float = 0.015) -> float:\n    \"\"\"\n    斯坦福 Generative Agents 经典三因子记忆召回评分：\n    Score = alpha * Recency + beta * Importance + gamma * Relevance\n    \"\"\"\n    recency = math.exp(-decay_rate * hours_passed)\n    # 归一化后加权求和\n    return 0.30 * recency + 0.30 * (importance / 10.0) + 0.40 * cosine_sim",
+        "quiz": {
+          "question": "在认知 Agent 架构中，记录「上次帮用户部署 K8s 集群时因为镜像拉取超时而改用国内源的经历」属于哪种记忆？",
+          "options": [
+            "参数化权重记忆（Parametric Memory）",
+            "情景记忆（Episodic Memory）",
+            "显卡显存缓存（VRAM Cache）",
+            "词法分析器记忆（Tokenizer Vocab）"
+          ],
+          "answerIndex": 1,
+          "explanation": "情景记忆（Episodic Memory）专门存储带有时间、上下文背景的具体历史事件与过往任务经验，供未来遇到相似场景时类比参考。"
+        }
+      },
+      "flashcard": {
+        "front": "斯坦福 Generative Agents 论文中，Agent 召回长期记忆的三大综合评分维度是什么？",
+        "back": "1. Recency（近期性：指数时间衰减）；2. Importance（重要性：由 LLM 评估事件的核心程度）；3. Relevance（相关性：当前查询与记忆向量的余弦相似度）。"
+      }
+    },
+    {
+      "id": "multi-agent-orchestration",
+      "category": "Multi-Agent 协同",
+      "title": "Multi-Agent 多智能体协同与路由",
+      "subtitle": "SUPERVISOR · SWARM · GRAPH STATE MACHINE",
+      "difficulty": 3,
+      "tags": ["Multi-Agent", "LangGraph", "Supervisor", "Swarm", "状态机"],
+      "summary": "当单一 Agent 的上下文与工具集过载时，通过角色分工、主管路由与图状态机实现多智能体协作与对抗辩论。",
+      "connections": ["agent-core-architecture", "agent-reflection", "mcp-protocol"],
+      "content": {
+        "overview": "给单个 Agent 挂载 50 个工具和 10 页角色设定会导致严重的注意力分散与工具误选。**Multi-Agent 系统**采用「分而治之」原则，让每个 Sub-Agent 拥有极度专注的 System Prompt 与精简工具集，并通过**有向循环图（Cyclic Graph）**管理共享状态与移交协议（Handoff）。",
+        "architecture": [
+          "1. Supervisor（主管路由模式）：中央调度 Agent 负责拆解任务，将子任务分发给研究员、编码员、测试员并汇总结果。",
+          "2. Swarm / Handoff（蜂群移交模式）：去中心化设计，当前 Agent 识别超出职责边界后，直接将控制权与上下文移交给专家 Agent。",
+          "3. Debate & Critique（对抗辩论模式）：正反双方 Agent 针对同一方案展开多轮攻防，由裁判 Agent 做出最终裁决。",
+          "4. Shared State Graph（共享状态机）：如 LangGraph，所有节点读写全局 TypedDict 状态，支持断点续跑与 Human-in-the-loop 人工审批。"
+        ],
+        "codeTitle": "基于状态机的 Multi-Agent 条件路由拓扑 (Python 概念示例)",
+        "codeSnippet": "from typing import Literal\n\ndef supervisor_router(state: dict) -> Literal[\"researcher\", \"coder\", \"reviewer\", \"END\"]:\n    \"\"\"根据全局共享状态决定下一个激活的智能体节点\"\"\"\n    if not state.get(\"architecture_spec\"):\n        return \"researcher\"\n    if not state.get(\"code_patch\"):\n        return \"coder\"\n    if state.get(\"test_failures\", 0) > 0 and state.get(\"retry_count\", 0) < 3:\n        return \"coder\"  # 形成自我修复闭环边！\n    if not state.get(\"approved\"):\n        return \"reviewer\"\n    return \"END\"",
+        "quiz": {
+          "question": "在构建企业级 Multi-Agent 编排系统时，为什么现代框架（如 LangGraph）强调「有向循环图（Cyclic Graph）」而非传统的 DAG（有向无环图）？",
+          "options": [
+            "因为 DAG 无法在 Python 中运行",
+            "因为 Agent 必须支持「执行 -> 报错/评审不通过 -> 返回修改」的迭代循环与自我修正机制",
+            "为了故意制造死循环测试服务器性能",
+            "因为大模型只能处理图数据库格式"
+          ],
+          "answerIndex": 1,
+          "explanation": "传统数据流水线是单向无环的（DAG），但智能体协作天然需要迭代试错（如写代码 -> 运行单测失败 -> 回到写代码节点修复），必须依赖循环图表达。"
+        }
+      },
+      "flashcard": {
+        "front": "对比 Multi-Agent 协同中的「Supervisor（主管模式）」与「Swarm（蜂群移交模式）」？",
+        "back": "Supervisor 模式下所有子 Agent 都向中央主管汇报，由主管统一调度；Swarm 模式下各 Agent 平等，当前 Agent 遇到专业领域外问题时，通过调用 transfer_to_xxx 工具直接把对话控制权移交给下一个专家。"
+      }
+    },
+    {
+      "id": "agent-reflection",
+      "category": "Agentic Workflow 进阶",
+      "title": "反思机制与自我进化 (Reflection)",
+      "subtitle": "SELF-CRITIQUE · REFLEXION · TEST-TIME SCALING",
+      "difficulty": 3,
+      "tags": ["Reflection", "Reflexion", "自我修正", "Evaluator-Optimizer"],
+      "summary": "让 Agent 在输出最终结果前扮演严苛的审查者，基于执行反馈或单元测试进行多轮批判与迭代优化。",
+      "connections": ["prompt-cot", "agent-memory", "multi-agent-orchestration"],
+      "content": {
+        "overview": "吴恩达（Andrew Ng）指出，**Reflection（反思）** 是提升 Agent 表现性价比最高的设计模式。相比于一次性零样本生成，引入「生成器（Generator）+ 评估器（Critic / Evaluator）」双角色循环，配合编译器报错、沙箱单测等客观外部信号（Grounded Feedback），可使代码与复杂推理准确率产生质的飞跃。",
+        "architecture": [
+          "1. Draft Generation：生成器快速产出初始解决方案 v1。",
+          "2. Grounded Execution：在安全沙箱中运行代码、SQL 或断言测试，收集客观错误堆栈。",
+          "3. Verbal Reinforcement（语言强化反思）：Reflexion 架构让模型将失败原因总结为自然语言教训存入经验池。",
+          "4. Iterative Refinement：结合错误反馈与反思总结生成 v2，直至通过所有验收标准或达到迭代上限。"
+        ],
+        "codeTitle": "Evaluator-Optimizer 反思循环核心模式 (Python)",
+        "codeSnippet": "def reflection_loop(task: str, generator_llm, critic_llm, max_iters: int = 3):\n    draft = generator_llm.generate(f\"请完成以下任务：{task}\")\n    \n    for i in range(max_iters):\n        # 审查者严格挑刺，输出结构化缺陷列表\n        critique = critic_llm.evaluate(\n            f\"任务目标：{task}\\n当前方案：{draft}\\n请找出逻辑漏洞、边界异常或性能瓶颈。若完美请回复 PASS。\"\n        )\n        if \"PASS\" in critique.upper():\n            return draft\n            \n        # 生成器根据批判意见定向重构\n        draft = generator_llm.generate(\n            f\"任务目标：{task}\\n上一版方案：{draft}\\n审查意见：{critique}\\n请针对性修复所有问题并输出完整新版。\"\n        )\n    return draft",
+        "quiz": {
+          "question": "为什么结合「外部沙箱执行结果（如单元测试报错）」的 Reflection 比单纯让 LLM 自己空想反思有效得多？",
+          "options": [
+            "因为沙箱运行不需要消耗任何 CPU 资源",
+            "外部执行提供了客观真实的 Grounded Signal，防止模型陷入自我确认偏见或产生无效的自我怀疑",
+            "因为 LLM 无法阅读自己生成的代码",
+            "沙箱会自动重写大模型权重"
+          ],
+          "answerIndex": 1,
+          "explanation": "纯内在反思（Intrinsic Self-Correction）在缺乏外部反馈时有时会把原本正确的答案改错；而结合代码执行、类型检查等客观环境信号则能提供精准的修正梯度。"
+        }
+      },
+      "flashcard": {
+        "front": "什么是 Reflexion（语言强化反思）框架的核心思想？",
+        "back": "不更新神经网络权重，而是让 Agent 在任务失败后，将失败教训提炼为自然语言「反思总结」存入情景记忆中，下一次尝试时将该总结注入上下文，实现跨轮次的自我进化。"
+      }
+    }
+  ]
+  </script>
+
+  <!-- =========================================================================
+       [顶部瑞士极简导航与数据仪表盘]
+       ========================================================================= -->
+  <header class="sticky top-0 z-40 glass-panel swiss-border-b px-4 sm:px-6 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      
+      <!-- 品牌标识 -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-cyanNeon/10 border border-cyanNeon/50 flex items-center justify-center relative">
+          <i class="ph-bold ph-atom text-cyanNeon text-xl"></i>
+          <span class="w-2 h-2 rounded-full bg-voltYellow absolute -top-0.5 -right-0.5 animate-pulse-dot"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold tracking-wider text-sm sm:text-base text-white">NEURO<span class="text-cyanNeon">_</span>NEXUS</span>
+            <span class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-voltYellow/15 text-voltYellow border border-voltYellow/30">v2.6 SCHEMA</span>
+          </div>
+          <p class="text-[11px] text-gray-400 hidden sm:block">AI & Autonomous Agent 认知神经星图</p>
+        </div>
+      </div>
+
+      <!-- 中央视图切换器 (Star Map / Swiss Grid / Flashcards) -->
+      <nav class="flex items-center bg-void/80 p-1 rounded-xl border border-white/10 order-3 lg:order-2 w-full lg:w-auto justify-center">
+        <button onclick="switchView('constellation')" id="tab-constellation" class="view-tab flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-cyanNeon text-void font-semibold shadow-[0_0_15px_rgba(0,240,255,0.4)]">
+          <i class="ph-bold ph-share-network text-sm"></i>
+          <span>神经星图</span>
+        </button>
+        <button onclick="switchView('matrix')" id="tab-matrix" class="view-tab flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-gray-300 hover:text-white transition-all">
+          <i class="ph-bold ph-squares-four text-sm"></i>
+          <span>战术矩阵</span>
+        </button>
+        <button onclick="switchView('flashcards')" id="tab-flashcards" class="view-tab flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-gray-300 hover:text-white transition-all">
+          <i class="ph-bold ph-cards text-sm"></i>
+          <span>突触闪卡</span>
+        </button>
+      </nav>
+
+      <!-- 右侧实时遥测指标 + 知识注入按钮 -->
+      <div class="flex items-center gap-2 sm:gap-4 order-2 lg:order-3">
+        <!-- 统计胶囊 -->
+        <div class="hidden sm:flex items-center gap-4 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 font-mono text-xs">
+          <div class="flex items-center gap-1.5" title="知识节点与突触连接数">
+            <span class="text-gray-400">NODES:</span>
+            <span id="stat-nodes" class="text-cyanNeon font-bold">10</span>
+            <span class="text-gray-600">/</span>
+            <span id="stat-synapses" class="text-gray-300">0</span>
+          </div>
+          <div class="w-[1px] h-3.5 bg-white/10"></div>
+          <div class="flex items-center gap-1.5" title="已掌握知识点比例">
+            <span class="text-gray-400">MASTERY:</span>
+            <span id="stat-mastery" class="text-voltYellow font-bold">0%</span>
+          </div>
+        </div>
+
+        <!-- 知识热注入 / JSON 管理器按钮 -->
+        <button onclick="openRegistryModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-voltYellow text-void hover:bg-[#ecff4d] font-semibold text-xs transition-all shadow-[0_0_20px_rgba(226,255,0,0.25)] active:scale-95">
+          <i class="ph-bold ph-plus-circle text-base"></i>
+          <span>注入知识 / JSON</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       [主工作区] - 三个核心视图容器
+       ========================================================================= -->
+  <main class="flex-1 relative flex flex-col min-h-0 overflow-y-auto">
+
+    <!-- 1. 星系神经网络视图 (Neural Constellation Canvas) -->
+    <section id="view-constellation" class="relative w-full flex-1 min-h-0 overflow-hidden">
+      <canvas id="neural-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing touch-none"></canvas>
+
+      <!-- 左上角领域图例与交互提示 -->
+      <div class="absolute top-4 left-4 z-10 glass-panel rounded-2xl p-3.5 w-[270px] max-w-[calc(100vw-2rem)] pointer-events-auto">
+        <div class="flex items-center justify-between">
+          <button id="domain-clusters-toggle" onclick="toggleDomainClusters()" aria-expanded="true" aria-controls="domain-clusters-body" class="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-gray-400 hover:text-cyanNeon transition-colors">
+            <span>DOMAIN CLUSTERS</span>
+            <i id="domain-clusters-caret" class="ph-bold ph-caret-up text-[10px]"></i>
+          </button>
+          <button onclick="resetCanvasCamera()" class="text-[11px] font-mono text-cyanNeon hover:underline flex items-center gap-1">
+            <i class="ph-bold ph-crosshair"></i> 复位视角
+          </button>
+        </div>
+        <div id="domain-clusters-body" class="mt-2.5">
+          <div id="category-legend" class="space-y-1.5 text-xs">
+            <!-- JS 动态渲染分类色标 -->
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-white/10 text-[11px] text-gray-400 flex items-center gap-1.5">
+            <i class="ph-bold ph-hand-tap text-voltYellow text-sm"></i>
+            <span>拖拽节点/平移 · 滚轮缩放 · 点击节点深度研习</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部快速搜索浮窗 -->
+      <div class="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 w-[92%] max-w-md">
+        <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-2 border border-white/15 focus-within:border-cyanNeon/60 transition-colors">
+          <i class="ph-bold ph-magnifying-glass text-gray-400 ml-2.5"></i>
+          <input type="text" id="canvas-search" oninput="handleCanvasSearch(this.value)" placeholder="定位星图节点（如：MCP、ReAct、注意力...）" class="bg-transparent border-none outline-none text-xs text-white placeholder-gray-500 w-full py-1.5" />
+          <span id="canvas-search-count" class="font-mono text-[10px] text-cyanNeon px-2.5 min-w-[58px] text-center whitespace-nowrap shrink-0 hidden"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 瑞士战术卡片矩阵视图 (Swiss Grid Matrix) -->
+    <section id="view-matrix" class="hidden max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <!-- 顶部过滤控制栏 -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 swiss-border-b">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
+            <span>KNOWLEDGE MATRIX</span>
+            <span class="text-xs font-mono font-normal px-2 py-0.5 rounded bg-cyanNeon/10 text-cyanNeon border border-cyanNeon/30">SWISS GRID</span>
+          </h1>
+          <p class="text-xs sm:text-sm text-gray-400 mt-1">按领域维度与架构深度检索知识单元，点击任意卡片进入交互式演练抽屉。</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- 搜索框 -->
+          <div class="relative flex-1 sm:flex-initial">
+            <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+            <input type="text" id="matrix-search" oninput="renderMatrixView()" placeholder="搜索标题、标签或原理..." class="w-full sm:w-56 pl-8 pr-3 py-2 rounded-xl bg-surface border border-white/10 text-xs text-white focus:border-cyanNeon outline-none" />
+          </div>
+          <!-- 难度筛选 -->
+          <select id="matrix-difficulty" onchange="renderMatrixView()" class="px-3 py-2 rounded-xl bg-surface border border-white/10 text-xs text-gray-200 outline-none focus:border-cyanNeon">
+            <option value="all">全部难度等级</option>
+            <option value="1">LV.1 核心基石</option>
+            <option value="2">LV.2 工程进阶</option>
+            <option value="3">LV.3 硬核架构</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 领域分类 Pills -->
+      <div id="matrix-category-tabs" class="flex items-center gap-2 overflow-x-auto py-4 no-scrollbar">
+        <!-- JS 动态生成 -->
+      </div>
+
+      <!-- 卡片网格 -->
+      <div id="matrix-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 mt-2">
+        <!-- JS 动态生成 -->
+      </div>
+    </section>
+
+    <!-- 3. 突触闪卡与自测模式 (Synapse Flashcards) -->
+    <section id="view-flashcards" class="hidden flex-1 max-w-4xl w-full mx-auto px-4 py-8 flex flex-col items-center justify-center">
+      <div class="w-full flex items-center justify-between mb-6">
+        <div>
+          <span class="font-mono text-xs text-voltYellow uppercase tracking-widest">ACTIVE RECALL // 主动回忆训练</span>
+          <h2 class="text-xl sm:text-2xl font-bold text-white mt-0.5">突触记忆闪卡组</h2>
+        </div>
+        <div class="font-mono text-sm px-3 py-1.5 rounded-xl glass-panel text-cyanNeon">
+          <span id="fc-index">1</span> / <span id="fc-total">10</span>
+        </div>
+      </div>
+
+      <!-- 3D 翻转卡片主体 -->
+      <div class="w-full perspective-1000 cursor-pointer select-none" onclick="flipFlashcard()">
+        <div id="fc-card-inner" class="relative w-full min-h-[320px] sm:min-h-[360px] preserve-3d">
+          
+          <!-- 正面：问题 -->
+          <div class="absolute inset-0 backface-hidden glass-panel rounded-3xl p-6 sm:p-10 flex flex-col justify-between border border-cyanNeon/30 shadow-[0_0_40px_rgba(0,240,255,0.08)]">
+            <div class="flex items-center justify-between">
+              <span id="fc-category" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-cyanNeon/15 text-cyanNeon">CATEGORY</span>
+              <span class="text-xs font-mono text-gray-400 flex items-center gap-1"><i class="ph-bold ph-arrows-clockwise"></i> 点击卡片翻转</span>
+            </div>
+            <div class="my-auto py-6 text-center">
+              <p class="font-mono text-xs text-gray-500 mb-3">QUESTION // 核心概念拷问</p>
+              <h3 id="fc-front-text" class="text-lg sm:text-2xl font-bold text-white leading-relaxed">加载中...</h3>
+            </div>
+            <div class="flex items-center justify-between text-xs text-gray-400 font-mono">
+              <span id="fc-node-title">NODE</span>
+              <span class="text-voltYellow">SPACE 键也可翻转</span>
+            </div>
+          </div>
+
+          <!-- 背面：答案解析 -->
+          <div class="absolute inset-0 backface-hidden rotate-y-180 glass-panel rounded-3xl p-6 sm:p-10 flex flex-col justify-between border border-voltYellow/40 bg-gradient-to-br from-[#131824] to-[#0b0e14]">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-voltYellow/15 text-voltYellow">SYNAPSE ANSWER // 核心解析</span>
+              <button onclick="event.stopPropagation(); openNodeDrawer(currentFlashcardNodeId)" class="text-xs font-mono text-cyanNeon hover:underline flex items-center gap-1">
+                深入阅读完整文档 <i class="ph-bold ph-arrow-up-right"></i>
+              </button>
+            </div>
+            <div class="my-auto py-6">
+              <p id="fc-back-text" class="text-base sm:text-lg text-gray-100 leading-relaxed font-normal"></p>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono text-gray-400">
+              <span>评估你的掌握程度以更新星图状态</span>
+              <span id="fc-status-badge">未掌握</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 底部控制按钮 -->
+      <div class="w-full flex flex-wrap items-center justify-between gap-3 mt-6">
+        <button onclick="prevFlashcard()" class="px-4 py-2.5 rounded-xl glass-panel hover:border-white/30 text-xs font-mono text-gray-200 flex items-center gap-1.5">
+          <i class="ph-bold ph-arrow-left"></i> 上一张
+        </button>
+
+        <div class="flex items-center gap-2.5">
+          <button onclick="markFlashcardMastery(false)" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-magentaPulse/20 border border-white/10 hover:border-magentaPulse/50 text-xs font-medium text-gray-200 transition-all">
+            <i class="ph-bold ph-brain text-magentaPulse mr-1"></i> 需继续巩固
+          </button>
+          <button onclick="markFlashcardMastery(true)" class="px-5 py-2.5 rounded-xl bg-emeraldCore/20 hover:bg-emeraldCore/30 border border-emeraldCore/50 text-xs font-semibold text-emerald-300 transition-all">
+            <i class="ph-bold ph-check-circle mr-1"></i> 已彻底掌握
+          </button>
+        </div>
+
+        <button onclick="nextFlashcard()" class="px-4 py-2.5 rounded-xl glass-panel hover:border-white/30 text-xs font-mono text-gray-200 flex items-center gap-1.5">
+          下一张 <i class="ph-bold ph-arrow-right"></i>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================================
+       [右侧磨砂玻璃深度阅读抽屉] - 详情解析、代码沙箱、随堂测验与突触跳转
+       ========================================================================= -->
+  <div id="drawer-backdrop" onclick="closeNodeDrawer()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+  
+  <aside id="node-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[580px] lg:w-[680px] z-50 glass-panel border-l border-white/15 drawer-exit transition-transform duration-300 ease-out flex flex-col">
+    <!-- 抽屉顶部栏 -->
+    <div class="p-4 sm:p-6 swiss-border-b flex items-start justify-between gap-4 bg-void/60">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+          <span id="drawer-category" class="text-[11px] font-mono px-2 py-0.5 rounded bg-cyanNeon/15 text-cyanNeon border border-cyanNeon/30">CATEGORY</span>
+          <span id="drawer-difficulty" class="text-[11px] font-mono px-2 py-0.5 rounded bg-white/5 text-gray-300">LV.2</span>
+        </div>
+        <h2 id="drawer-title" class="text-xl sm:text-2xl font-bold text-white leading-snug">知识点标题</h2>
+        <p id="drawer-subtitle" class="font-mono text-[11px] text-gray-400 mt-0.5">SUBTITLE</p>
+      </div>
+      <button onclick="closeNodeDrawer()" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300 hover:text-white transition-colors">
+        <i class="ph-bold ph-x text-lg"></i>
+      </button>
+    </div>
+
+    <!-- 抽屉可滚动内容体 -->
+    <div id="drawer-body" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+      
+      <!-- 1. 核心原理概述 -->
+      <div>
+        <h3 class="font-mono text-xs uppercase tracking-wider text-cyanNeon mb-2 flex items-center gap-1.5">
+          <i class="ph-bold ph-cpu"></i> 01 // 核心原理与直觉模型
+        </h3>
+        <div id="drawer-overview" class="text-sm text-gray-200 leading-relaxed bg-white/[0.02] p-4 rounded-2xl border border-white/5"></div>
+      </div>
+
+      <!-- 2. 架构执行流水线 -->
+      <div>
+        <h3 class="font-mono text-xs uppercase tracking-wider text-voltYellow mb-2.5 flex items-center gap-1.5">
+          <i class="ph-bold ph-git-commit"></i> 02 // 架构工作流拆解
+        </h3>
+        <div id="drawer-architecture" class="space-y-2"></div>
+      </div>
+
+      <!-- 3. 代码 / Prompt 实战演练块 -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h3 id="drawer-code-title" class="font-mono text-xs uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <i class="ph-bold ph-terminal-window"></i> 03 // CODE & PROMPT LAB
+          </h3>
+          <button onclick="copyDrawerCode()" id="copy-code-btn" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white/5 hover:bg-cyanNeon/20 text-gray-300 hover:text-cyanNeon transition-colors flex items-center gap-1">
+            <i class="ph-bold ph-copy"></i> 复制代码
+          </button>
+        </div>
+        <div class="rounded-2xl bg-[#050609] border border-white/10 p-4 overflow-x-auto">
+          <pre><code id="drawer-code" class="text-xs text-gray-200 leading-relaxed"></code></pre>
+        </div>
+      </div>
+
+      <!-- 4. 交互式随堂测验 (Quiz) -->
+      <div class="rounded-2xl bg-gradient-to-br from-cyanNeon/[0.06] to-voltYellow/[0.04] border border-white/10 p-4 sm:p-5">
+        <h3 class="font-mono text-xs uppercase tracking-wider text-white mb-2 flex items-center gap-1.5">
+          <i class="ph-bold ph-exam text-voltYellow"></i> 04 // 突触验收小测验
+        </h3>
+        <p id="drawer-quiz-q" class="text-sm font-medium text-white mb-3.5"></p>
+        <div id="drawer-quiz-options" class="space-y-2"></div>
+        <div id="drawer-quiz-feedback" class="hidden mt-3 p-3 rounded-xl text-xs leading-relaxed"></div>
+      </div>
+
+      <!-- 5. 神经突触关联节点（点击可直接在星图与抽屉中跳转） -->
+      <div>
+        <h3 class="font-mono text-xs uppercase tracking-wider text-gray-400 mb-2.5 flex items-center gap-1.5">
+          <i class="ph-bold ph-link"></i> 05 // 关联突触节点（点击跃迁）
+        </h3>
+        <div id="drawer-connections" class="flex flex-wrap gap-2"></div>
+      </div>
+
+    </div>
+
+    <!-- 抽屉底部操作栏 -->
+    <div class="p-4 swiss-border-b border-t border-white/10 bg-void/80 flex items-center justify-between gap-3">
+      <button id="drawer-master-btn" onclick="toggleCurrentNodeMastered()" class="w-full py-2.5 px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all">
+        <!-- JS 动态切换状态 -->
+      </button>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       [动态知识注入 & JSON 管理模态框] - 实现随时扩展知识的核心入口
+       ========================================================================= -->
+  <div id="registry-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col border border-white/15 overflow-hidden">
+      
+      <!-- 模态框头部 -->
+      <div class="p-5 swiss-border-b flex items-center justify-between">
+        <div>
+          <span class="font-mono text-[11px] text-voltYellow">KNOWLEDGE REGISTRY ENGINE // 数据驱动扩展</span>
+          <h3 class="text-lg font-bold text-white">注入新知识节点 / 导入导出 JSON</h3>
+        </div>
+        <button onclick="closeRegistryModal()" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <!-- 模式切换 Tabs -->
+      <div class="px-5 pt-3 flex gap-2 border-b border-white/10 bg-void/40">
+        <button onclick="switchRegistryTab('form')" id="reg-tab-form" class="px-4 py-2 text-xs font-semibold border-b-2 border-cyanNeon text-cyanNeon">
+          + 表单快速新增节点
+        </button>
+        <button onclick="switchRegistryTab('json')" id="reg-tab-json" class="px-4 py-2 text-xs font-medium border-b-2 border-transparent text-gray-400 hover:text-white">
+          { } 完整 JSON 源码 / 批量导入导出
+        </button>
+      </div>
+
+      <!-- Tab 1: 可视化表单新增 -->
+      <form id="reg-panel-form" onsubmit="handleAddKnowledgeForm(event)" class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">节点标题 *</label>
+            <input required name="title" placeholder="例如：GraphRAG 知识图谱增强检索" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">所属领域分类 *</label>
+            <input required name="category" list="category-suggestions" placeholder="选择或输入新分类" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+            <datalist id="category-suggestions">
+              <option value="LLM 底层原理">
+              <option value="AI Agent 架构">
+              <option value="RAG 与记忆系统">
+              <option value="工具调用与 MCP 协议">
+              <option value="Multi-Agent 协同">
+              <option value="Agentic Workflow 进阶">
+            </datalist>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">英文副标题</label>
+            <input name="subtitle" placeholder="GRAPHRAG & COMMUNITY SUMMARY" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">难度等级</label>
+            <select name="difficulty" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none">
+              <option value="1">LV.1 核心基石</option>
+              <option value="2" selected>LV.2 工程进阶</option>
+              <option value="3">LV.3 硬核架构</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">标签（逗号分隔）</label>
+            <input name="tags" placeholder="GraphRAG, Leiden算法, 实体抽取" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-400 font-mono mb-1">一句话核心摘要 *</label>
+          <input required name="summary" placeholder="简要概括该技术解决的核心痛点..." class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-gray-400 font-mono mb-1">深度原理解析 *</label>
+          <textarea required name="overview" rows="3" placeholder="详细阐述其工作机制（支持 **加粗** 语法）..." class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">架构拆解步骤（每行一步）</label>
+            <textarea name="architecture" rows="3" placeholder="1. 实体与关系三元组抽取&#10;2. 社区聚类与摘要生成&#10;3. 全局 Map-Reduce 问答" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">代码 / Prompt 实战片段</label>
+            <textarea name="codeSnippet" rows="3" placeholder="# 在此贴入 Python / TypeScript 代码或 Prompt 模板" class="w-full px-3 py-2 rounded-xl bg-void border border-white/15 font-mono text-white focus:border-cyanNeon outline-none"></textarea>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-gray-400 font-mono mb-1">关联已有节点（多选可建立星图突触连线）</label>
+            <select id="form-connections-select" name="connections" multiple class="w-full h-20 px-3 py-1.5 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none">
+              <!-- JS 动态填充现有节点 -->
+            </select>
+          </div>
+          <div class="space-y-2">
+            <div>
+              <label class="block text-gray-400 font-mono mb-1">闪卡正面问题</label>
+              <input name="flashcardFront" placeholder="用于自测的核心问题" class="w-full px-3 py-1.5 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+            </div>
+            <div>
+              <label class="block text-gray-400 font-mono mb-1">闪卡背面答案</label>
+              <input name="flashcardBack" placeholder="精炼答案要点" class="w-full px-3 py-1.5 rounded-xl bg-void border border-white/15 text-white focus:border-cyanNeon outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" onclick="closeRegistryModal()" class="px-4 py-2 rounded-xl bg-white/5 text-gray-300 hover:text-white">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-cyanNeon text-void font-bold hover:brightness-110 shadow-[0_0_20px_rgba(0,240,255,0.3)]">
+            注入星图并保存
+          </button>
+        </div>
+      </form>
+
+      <!-- Tab 2: JSON 源码编辑与导入导出 -->
+      <div id="reg-panel-json" class="hidden p-5 flex-1 flex flex-col overflow-hidden space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-gray-400">下方为当前全量知识库 JSON。你可以直接编辑、粘贴外部 JSON 批量覆盖，或导出备份文件：</p>
+          <div class="flex items-center gap-2">
+            <button onclick="exportKnowledgeJSON()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-mono flex items-center gap-1">
+              <i class="ph-bold ph-download-simple"></i> 导出 .json
+            </button>
+            <button onclick="resetDefaultKnowledge()" class="px-3 py-1.5 rounded-lg bg-magentaPulse/15 hover:bg-magentaPulse/25 text-magentaPulse font-mono">
+              恢复出厂默认
+            </button>
+          </div>
+        </div>
+        <textarea id="json-editor-area" class="flex-1 min-h-[280px] w-full p-3.5 rounded-2xl bg-[#050609] border border-white/15 font-mono text-[11px] text-cyanNeon leading-relaxed outline-none focus:border-cyanNeon"></textarea>
+        <div class="flex justify-end gap-3">
+          <button onclick="applyRawJSON()" class="px-5 py-2 rounded-xl bg-voltYellow text-void font-bold hover:brightness-110">
+            应用并热重载 JSON 知识库
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 全局 Toast 提示容器（替代 alert） -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =========================================================================
+       [逻辑引擎层 / APPLICATION ENGINE]
+       ========================================================================= -->
+  <script>
+    /**
+     * 1. 领域视觉色板映射（支持自动为新增分类分配高对比度颜色）
+     */
+    const CATEGORY_PALETTE = {
+      "LLM 底层原理": "#00F0FF",         // 霓虹青
+      "AI Agent 架构": "#E2FF00",        // 亮黄
+      "RAG 与记忆系统": "#A855F7",       // 量子紫
+      "工具调用与 MCP 协议": "#10B981",  // 翡翠绿
+      "Multi-Agent 协同": "#FF2A85",     // 脉冲洋红
+      "Agentic Workflow 进阶": "#F97316" // 炽热橙
+    };
+    const FALLBACK_COLORS = ["#38BDF8", "#FACC15", "#C084FC", "#34D399", "#FB7185", "#60A5FA"];
+
+    function getCategoryColor(category) {
+      if (CATEGORY_PALETTE[category]) return CATEGORY_PALETTE[category];
+      let hash = 0;
+      for (let i = 0; i < category.length; i++) hash = category.charCodeAt(i) + ((hash << 5) - hash);
+      const color = FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+      CATEGORY_PALETTE[category] = color;
+      return color;
+    }
+
+    /**
+     * 2. 全局状态与解耦的知识仓库 (window.KNOWLEDGE_BASE)
+     */
+    const STORAGE_KEY_DATA = "neuro_nexus_knowledge_v1";
+    const STORAGE_KEY_PROGRESS = "neuro_nexus_mastered_v1";
+
+    window.KNOWLEDGE_BASE = [];
+    let masteredIds = new Set();
+    let activeView = "constellation";
+    let activeDrawerNodeId = null;
+    let selectedMatrixCategory = "ALL";
+    let flashcardIndex = 0;
+    let isFlashcardFlipped = false;
+
+    function initKnowledgeBase() {
+      try {
+        const savedProgress = localStorage.getItem(STORAGE_KEY_PROGRESS);
+        if (savedProgress) masteredIds = new Set(JSON.parse(savedProgress));
+
+        const savedData = localStorage.getItem(STORAGE_KEY_DATA);
+        if (savedData) {
+          window.KNOWLEDGE_BASE = JSON.parse(savedData);
+        } else {
+          const rawScript = document.getElementById("knowledge-data").textContent;
+          window.KNOWLEDGE_BASE = JSON.parse(rawScript);
+        }
+      } catch (err) {
+        console.error("知识库初始化异常，回退至内置数据:", err);
+        window.KNOWLEDGE_BASE = JSON.parse(document.getElementById("knowledge-data").textContent);
+      }
+      syncAllViews();
+    }
+
+    function saveKnowledgeToStorage() {
+      localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(window.KNOWLEDGE_BASE));
+      localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify([...masteredIds]));
+    }
+
+    /**
+     * 3. 统一同步仪表盘统计与所有视图
+     */
+    function syncAllViews() {
+      // 更新顶部遥测数据
+      const totalNodes = window.KNOWLEDGE_BASE.length;
+      let synapseCount = 0;
+      window.KNOWLEDGE_BASE.forEach(n => {
+        if (Array.isArray(n.connections)) synapseCount += n.connections.length;
+      });
+      const masteredCount = window.KNOWLEDGE_BASE.filter(n => masteredIds.has(n.id)).length;
+      const masteryPct = totalNodes > 0 ? Math.round((masteredCount / totalNodes) * 100) : 0;
+
+      document.getElementById("stat-nodes").textContent = totalNodes;
+      document.getElementById("stat-synapses").textContent = synapseCount;
+      document.getElementById("stat-mastery").textContent = `${masteryPct}%`;
+
+      // 同步星图节点物理布局
+      rebuildConstellationNodes();
+      renderLegend();
+      renderMatrixView();
+      renderFlashcard();
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const borderClass = type === "success" ? "border-emeraldCore/60 text-emerald-300" :
+                          type === "error" ? "border-magentaPulse/60 text-magentaPulse" :
+                          "border-cyanNeon/60 text-cyanNeon";
+      toast.className = `glass-panel px-4 py-2.5 rounded-xl border ${borderClass} text-xs font-mono shadow-lg flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<i class="ph-bold ph-sparkle"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    /**
+     * 4. 多维视图切换逻辑
+     */
+    function switchView(viewName) {
+      activeView = viewName;
+      ["constellation", "matrix", "flashcards"].forEach(v => {
+        const sec = document.getElementById(`view-${v}`);
+        const tab = document.getElementById(`tab-${v}`);
+        if (v === viewName) {
+          sec.classList.remove("hidden");
+          tab.className = "view-tab flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs transition-all bg-cyanNeon text-void font-semibold shadow-[0_0_15px_rgba(0,240,255,0.4)]";
+        } else {
+          sec.classList.add("hidden");
+          tab.className = "view-tab flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-gray-300 hover:text-white transition-all";
+        }
+      });
+
+      if (viewName === "constellation") {
+        resizeCanvas();
+      } else if (viewName === "flashcards") {
+        renderFlashcard();
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. 星系神经网络 Canvas 引擎 (Neural Constellation Canvas)
+     * =========================================================================
+     */
+    const canvas = document.getElementById("neural-canvas");
+    const ctx = canvas.getContext("2d");
+    let canvasNodes = [];
+    let backgroundStars = [];
+    let camera = { x: 0, y: 0, zoom: 1, targetX: 0, targetY: 0, targetZoom: 1 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let pointerDownPos = { x: 0, y: 0 };
+    let draggedNode = null;
+    let dragNodeOffset = { x: 0, y: 0 };
+    let movedNode = false;
+    let hoveredNode = null;
+    let searchFilterQuery = "";
+    let animTime = 0;
+
+    function rebuildConstellationNodes() {
+      const categories = [...new Set(window.KNOWLEDGE_BASE.map(n => n.category))];
+      const clusterRadius = Math.min(window.innerWidth, window.innerHeight) * 0.34 + 90;
+
+      // 保持已有节点坐标以避免频繁跳动
+      const oldCoords = new Map(canvasNodes.map(n => [n.id, { x: n.x, y: n.y }]));
+
+      canvasNodes = window.KNOWLEDGE_BASE.map((item, idx) => {
+        if (oldCoords.has(item.id)) {
+          return { ...item, ...oldCoords.get(item.id), radius: 13 + (item.difficulty || 1) * 3.5 };
+        }
+        const catIdx = categories.indexOf(item.category);
+        const catAngle = (catIdx / Math.max(categories.length, 1)) * Math.PI * 2 - Math.PI / 2;
+        const cx = Math.cos(catAngle) * clusterRadius;
+        const cy = Math.sin(catAngle) * clusterRadius;
+
+        // 同领域内部围绕星团中心散布
+        const siblings = window.KNOWLEDGE_BASE.filter(n => n.category === item.category);
+        const sibIdx = siblings.findIndex(s => s.id === item.id);
+        const subAngle = (sibIdx / Math.max(siblings.length, 1)) * Math.PI * 2 + catIdx * 0.7;
+        const subDist = siblings.length === 1 ? 0 : 75 + (sibIdx % 2) * 42;
+
+        return {
+          ...item,
+          x: cx + Math.cos(subAngle) * subDist,
+          y: cy + Math.sin(subAngle) * subDist,
+          radius: 13 + (item.difficulty || 1) * 3.5,
+          phase: idx * 0.9
+        };
+      });
+
+      if (backgroundStars.length === 0) {
+        for (let i = 0; i < 110; i++) {
+          backgroundStars.push({
+            x: (Math.random() - 0.5) * 2600,
+            y: (Math.random() - 0.5) * 2600,
+            size: Math.random() * 1.6 + 0.4,
+            alpha: Math.random() * 0.45 + 0.1
+          });
+        }
+      }
+    }
+
+    function renderLegend() {
+      const legendEl = document.getElementById("category-legend");
+      const categories = [...new Set(window.KNOWLEDGE_BASE.map(n => n.category))];
+      legendEl.innerHTML = categories.map(cat => {
+        const color = getCategoryColor(cat);
+        const count = window.KNOWLEDGE_BASE.filter(n => n.category === cat).length;
+        return `
+          <div class="flex items-center justify-between gap-2 py-0.5">
+            <div class="flex items-center gap-2 truncate">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}; box-shadow: 0 0 8px ${color};"></span>
+              <span class="text-gray-200 truncate">${cat}</span>
+            </div>
+            <span class="font-mono text-[10px] text-gray-500">${count}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleDomainClusters() {
+      const body = document.getElementById("domain-clusters-body");
+      const caret = document.getElementById("domain-clusters-caret");
+      const toggle = document.getElementById("domain-clusters-toggle");
+      const collapsed = body.classList.toggle("hidden");
+      toggle.setAttribute("aria-expanded", String(!collapsed));
+      caret.classList.toggle("ph-caret-down", collapsed);
+      caret.classList.toggle("ph-caret-up", !collapsed);
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(canvas.width / rect.width, 0, 0, canvas.height / rect.height, 0, 0);
+    }
+
+    function resetCanvasCamera() {
+      const rect = canvas.getBoundingClientRect();
+      if (!canvasNodes.length || !rect.width || !rect.height) {
+        camera.targetX = 0;
+        camera.targetY = 0;
+        camera.targetZoom = window.innerWidth < 640 ? 0.68 : 0.95;
+        return;
+      }
+
+      // ponytail: 固定文本留白，足够覆盖较长中文标题；需要像素级精确再换 measureText
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      canvasNodes.forEach(n => {
+        minX = Math.min(minX, n.x - n.radius - 88);
+        maxX = Math.max(maxX, n.x + n.radius + 88);
+        minY = Math.min(minY, n.y - n.radius - 16);
+        maxY = Math.max(maxY, n.y + n.radius + 48);
+      });
+
+      const fitZoom = Math.min(
+        Math.max(rect.width - 64, 1) / Math.max(maxX - minX, 1),
+        Math.max(rect.height - 64, 1) / Math.max(maxY - minY, 1),
+        1.15
+      );
+      camera.targetZoom = Math.max(fitZoom, 0.4);
+      camera.targetX = -(minX + maxX) / 2;
+      camera.targetY = -(minY + maxY) / 2;
+    }
+
+    function handleCanvasSearch(val) {
+      searchFilterQuery = val.trim().toLowerCase();
+      const countBadge = document.getElementById("canvas-search-count");
+      if (!searchFilterQuery) {
+        countBadge.classList.add("hidden");
+        return;
+      }
+      const matches = canvasNodes.filter(n =>
+        n.title.toLowerCase().includes(searchFilterQuery) ||
+        n.category.toLowerCase().includes(searchFilterQuery) ||
+        (n.tags && n.tags.some(t => t.toLowerCase().includes(searchFilterQuery)))
+      );
+      countBadge.textContent = `${matches.length} 命中`;
+      countBadge.classList.remove("hidden");
+
+      if (matches.length === 1) {
+        camera.targetX = -matches[0].x;
+        camera.targetY = -matches[0].y;
+        camera.targetZoom = 1.15;
+      }
+    }
+
+    function screenToWorld(sx, sy) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (sx - rect.width / 2) / camera.zoom - camera.x,
+        y: (sy - rect.height / 2) / camera.zoom - camera.y
+      };
+    }
+
+    function nodeAtClient(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const world = screenToWorld(clientX - rect.left, clientY - rect.top);
+      for (let i = canvasNodes.length - 1; i >= 0; i--) {
+        const n = canvasNodes[i];
+        if (Math.hypot(world.x - n.x, world.y - n.y) <= n.radius + 10) return n;
+      }
+      return null;
+    }
+
+    function beginNodeDrag(node, clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const world = screenToWorld(clientX - rect.left, clientY - rect.top);
+      draggedNode = node;
+      dragNodeOffset = { x: world.x - node.x, y: world.y - node.y };
+      movedNode = false;
+      canvas.style.cursor = "grabbing";
+    }
+
+    function moveDraggedNode(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const world = screenToWorld(clientX - rect.left, clientY - rect.top);
+      draggedNode.x = world.x - dragNodeOffset.x;
+      draggedNode.y = world.y - dragNodeOffset.y;
+      movedNode = movedNode || Math.hypot(clientX - pointerDownPos.x, clientY - pointerDownPos.y) > 3;
+    }
+
+    // Canvas 鼠标与触控事件
+    canvas.addEventListener("mousedown", e => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      const hit = nodeAtClient(e.clientX, e.clientY);
+      if (hit) {
+        beginNodeDrag(hit, e.clientX, e.clientY);
+        return;
+      }
+      isDragging = true;
+      dragStart = { x: e.clientX - camera.targetX * camera.zoom, y: e.clientY - camera.targetY * camera.zoom };
+    });
+
+    window.addEventListener("mousemove", e => {
+      if (activeView !== "constellation") return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      if (draggedNode) {
+        moveDraggedNode(e.clientX, e.clientY);
+        return;
+      }
+
+      if (isDragging) {
+        camera.targetX = (e.clientX - dragStart.x) / camera.zoom;
+        camera.targetY = (e.clientY - dragStart.y) / camera.zoom;
+        camera.x = camera.targetX;
+        camera.y = camera.targetY;
+        return;
+      }
+
+      const world = screenToWorld(mx, my);
+      let found = null;
+      for (let i = canvasNodes.length - 1; i >= 0; i--) {
+        const n = canvasNodes[i];
+        const dist = Math.hypot(world.x - n.x, world.y - n.y);
+        if (dist <= n.radius + 10) {
+          found = n;
+          break;
+        }
+      }
+      hoveredNode = found;
+      canvas.style.cursor = found ? "pointer" : "grab";
+    });
+
+    window.addEventListener("mouseup", e => {
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (draggedNode) {
+        const node = draggedNode;
+        draggedNode = null;
+        canvas.style.cursor = "grab";
+        if (moveDist < 6 && !movedNode) focusAndOpenNode(node);
+        return;
+      }
+      if (!isDragging) return;
+      isDragging = false;
+      if (moveDist < 6 && hoveredNode) {
+        focusAndOpenNode(hoveredNode);
+      }
+    });
+
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+      camera.targetZoom = Math.min(Math.max(camera.targetZoom * zoomFactor, 0.4), 2.4);
+    }, { passive: false });
+
+    // 移动端触摸支持
+    let lastTouchDist = null;
+    canvas.addEventListener("touchstart", e => {
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        pointerDownPos = { x: t.clientX, y: t.clientY };
+        const hit = nodeAtClient(t.clientX, t.clientY);
+        if (hit) {
+          beginNodeDrag(hit, t.clientX, t.clientY);
+          return;
+        }
+        isDragging = true;
+        dragStart = { x: t.clientX - camera.targetX * camera.zoom, y: t.clientY - camera.targetY * camera.zoom };
+      } else if (e.touches.length === 2) {
+        draggedNode = null;
+        isDragging = false;
+        lastTouchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", e => {
+      if (e.touches.length === 1 && draggedNode) {
+        const t = e.touches[0];
+        moveDraggedNode(t.clientX, t.clientY);
+      } else if (e.touches.length === 1 && isDragging) {
+        const t = e.touches[0];
+        camera.targetX = (t.clientX - dragStart.x) / camera.zoom;
+        camera.targetY = (t.clientY - dragStart.y) / camera.zoom;
+        camera.x = camera.targetX;
+        camera.y = camera.targetY;
+      } else if (e.touches.length === 2 && lastTouchDist) {
+        const newDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        camera.targetZoom = Math.min(Math.max(camera.targetZoom * (newDist / lastTouchDist), 0.4), 2.4);
+        lastTouchDist = newDist;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchend", e => {
+      lastTouchDist = null;
+      if (draggedNode && e.changedTouches.length === 1) {
+        const node = draggedNode;
+        draggedNode = null;
+        const t = e.changedTouches[0];
+        const moveDist = Math.hypot(t.clientX - pointerDownPos.x, t.clientY - pointerDownPos.y);
+        if (moveDist < 10 && !movedNode) focusAndOpenNode(node);
+        return;
+      }
+      if (isDragging && e.changedTouches.length === 1) {
+        isDragging = false;
+        const t = e.changedTouches[0];
+        const moveDist = Math.hypot(t.clientX - pointerDownPos.x, t.clientY - pointerDownPos.y);
+        if (moveDist < 10) {
+          const rect = canvas.getBoundingClientRect();
+          const world = screenToWorld(t.clientX - rect.left, t.clientY - rect.top);
+          const tapped = canvasNodes.find(n => Math.hypot(world.x - n.x, world.y - n.y) <= n.radius + 16);
+          if (tapped) focusAndOpenNode(tapped);
+        }
+      }
+    });
+
+    function focusAndOpenNode(node) {
+      // 镜头平滑聚焦（稍微向左偏移以给右侧抽屉留出空间）
+      const offsetX = window.innerWidth >= 640 ? -140 / camera.targetZoom : 0;
+      camera.targetX = -node.x + offsetX;
+      camera.targetY = -node.y;
+      camera.targetZoom = Math.max(camera.targetZoom, 1.1);
+      openNodeDrawer(node.id);
+    }
+
+    function animateConstellation() {
+      animTime += 0.025;
+      if (activeView === "constellation") {
+        const rect = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        // 平滑插值镜头
+        camera.x += (camera.targetX - camera.x) * 0.12;
+        camera.y += (camera.targetY - camera.y) * 0.12;
+        camera.zoom += (camera.targetZoom - camera.zoom) * 0.12;
+
+        ctx.save();
+        ctx.translate(rect.width / 2, rect.height / 2);
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(camera.x, camera.y);
+
+        // 1. 绘制深空微粒背景星尘
+        backgroundStars.forEach(s => {
+          ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 2. 绘制同领域星云光晕
+        const categories = [...new Set(canvasNodes.map(n => n.category))];
+        categories.forEach(cat => {
+          const group = canvasNodes.filter(n => n.category === cat);
+          if (!group.length) return;
+          const avgX = group.reduce((s, n) => s + n.x, 0) / group.length;
+          const avgY = group.reduce((s, n) => s + n.y, 0) / group.length;
+          const color = getCategoryColor(cat);
+          const grad = ctx.createRadialGradient(avgX, avgY, 10, avgX, avgY, 170);
+          grad.addColorStop(0, color + "16");
+          grad.addColorStop(1, "transparent");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(avgX, avgY, 170, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 3. 绘制突触连线与流动脉冲粒子
+        const nodeMap = new Map(canvasNodes.map(n => [n.id, n]));
+        const drawnPairs = new Set();
+
+        canvasNodes.forEach(source => {
+          if (!Array.isArray(source.connections)) return;
+          source.connections.forEach(targetId => {
+            const target = nodeMap.get(targetId);
+            if (!target) return;
+            const pairKey = [source.id, target.id].sort().join("::");
+            if (drawnPairs.has(pairKey)) return;
+            drawnPairs.add(pairKey);
+
+            const isHighlighted = hoveredNode && (hoveredNode.id === source.id || hoveredNode.id === target.id) ||
+                                  activeDrawerNodeId && (activeDrawerNodeId === source.id || activeDrawerNodeId === target.id);
+
+            ctx.beginPath();
+            ctx.moveTo(source.x, source.y);
+            ctx.lineTo(target.x, target.y);
+            ctx.strokeStyle = isHighlighted ? "rgba(0, 240, 255, 0.72)" : "rgba(255, 255, 255, 0.11)";
+            ctx.lineWidth = isHighlighted ? 2 : 1;
+            ctx.stroke();
+
+            // 沿突触流动的能量光点
+            const t = (animTime * 0.35 + (source.phase || 0)) % 1;
+            const px = source.x + (target.x - source.x) * t;
+            const py = source.y + (target.y - source.y) * t;
+            ctx.fillStyle = isHighlighted ? "#E2FF00" : "rgba(0, 240, 255, 0.45)";
+            ctx.beginPath();
+            ctx.arc(px, py, isHighlighted ? 2.6 : 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        });
+
+        // 4. 绘制知识脉冲节点
+        canvasNodes.forEach(node => {
+          const color = getCategoryColor(node.category);
+          const isHovered = hoveredNode && hoveredNode.id === node.id;
+          const isActive = activeDrawerNodeId === node.id;
+          const isMastered = masteredIds.has(node.id);
+          const isSearchMatch = searchFilterQuery && (
+            node.title.toLowerCase().includes(searchFilterQuery) ||
+            node.category.toLowerCase().includes(searchFilterQuery) ||
+            (node.tags && node.tags.some(t => t.toLowerCase().includes(searchFilterQuery)))
+          );
+          const dimmed = searchFilterQuery && !isSearchMatch;
+
+          ctx.save();
+          if (dimmed) ctx.globalAlpha = 0.22;
+
+          // 外圈呼吸光环
+          const pulseR = node.radius + 5 + Math.sin(animTime * 1.8 + node.phase) * 3;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, isHovered || isActive ? pulseR + 4 : pulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = isActive ? "#E2FF00" : color + (isHovered ? "99" : "35");
+          ctx.lineWidth = isHovered || isActive ? 2 : 1;
+          ctx.stroke();
+
+          // 已掌握节点额外绘制翠绿外环
+          if (isMastered) {
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, node.radius + 3, 0, Math.PI * 2);
+            ctx.strokeStyle = "#10B981";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // 节点核心球体
+          const coreGrad = ctx.createRadialGradient(node.x - 3, node.y - 3, 2, node.x, node.y, node.radius);
+          coreGrad.addColorStop(0, "#FFFFFF");
+          coreGrad.addColorStop(0.35, color);
+          coreGrad.addColorStop(1, "#090B10");
+
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 节点标题标签
+          ctx.font = `${isHovered || isActive ? "700" : "500"} 12px Inter, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillStyle = isHovered || isActive ? "#FFFFFF" : "rgba(243, 244, 246, 0.88)";
+          ctx.fillText(node.title, node.x, node.y + node.radius + 18);
+
+          // 难度星标与状态微标
+          ctx.font = "600 9px 'JetBrains Mono', monospace";
+          ctx.fillStyle = isMastered ? "#10B981" : color;
+          ctx.fillText(isMastered ? "✓ MASTERED" : `LV.${node.difficulty || 1}`, node.x, node.y + node.radius + 31);
+
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+      requestAnimationFrame(animateConstellation);
+    }
+
+    /**
+     * =========================================================================
+     * 6. 瑞士战术卡片矩阵视图 (Swiss Grid Matrix)
+     * =========================================================================
+     */
+    function renderMatrixView() {
+      const categories = ["ALL", ...new Set(window.KNOWLEDGE_BASE.map(n => n.category))];
+      const tabsContainer = document.getElementById("matrix-category-tabs");
+
+      tabsContainer.innerHTML = categories.map(cat => {
+        const active = selectedMatrixCategory === cat;
+        const label = cat === "ALL" ? `全部领域 (${window.KNOWLEDGE_BASE.length})` : cat;
+        return `
+          <button onclick="selectedMatrixCategory='${cat}'; renderMatrixView();" 
+            class="px-3.5 py-1.5 rounded-xl text-xs font-mono whitespace-nowrap transition-all border ${
+              active 
+                ? "bg-cyanNeon/15 border-cyanNeon text-cyanNeon font-semibold" 
+                : "bg-surface/70 border-white/10 text-gray-400 hover:text-white hover:border-white/25"
+            }">
+            ${label}
+          </button>
+        `;
+      }).join("");
+
+      const searchQ = (document.getElementById("matrix-search")?.value || "").trim().toLowerCase();
+      const diffFilter = document.getElementById("matrix-difficulty")?.value || "all";
+
+      const filtered = window.KNOWLEDGE_BASE.filter(item => {
+        if (selectedMatrixCategory !== "ALL" && item.category !== selectedMatrixCategory) return false;
+        if (diffFilter !== "all" && String(item.difficulty) !== diffFilter) return false;
+        if (searchQ) {
+          const hay = `${item.title} ${item.subtitle || ""} ${item.summary} ${(item.tags || []).join(" ")}`.toLowerCase();
+          if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+      });
+
+      const grid = document.getElementById("matrix-grid");
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-16 text-center glass-panel rounded-3xl">
+            <i class="ph-bold ph-planet text-4xl text-gray-600 mb-2"></i>
+            <p class="text-sm text-gray-400">未找到匹配的知识节点，试试调整过滤条件或点击右上角注入新知识。</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map((item, idx) => {
+        const color = getCategoryColor(item.category);
+        const isMastered = masteredIds.has(item.id);
+        return `
+          <article onclick="openNodeDrawer('${item.id}')" class="glass-card rounded-2xl p-5 cursor-pointer flex flex-col justify-between group relative overflow-hidden">
+            <!-- 顶部色条指示器 -->
+            <div class="absolute top-0 left-0 right-0 h-[3px] opacity-80" style="background: ${color};"></div>
+            
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 text-gray-300 border border-white/10 flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background:${color};"></span>
+                  ${item.category}
+                </span>
+                <div class="flex items-center gap-1.5">
+                  ${isMastered 
+                    ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emeraldCore/20 text-emerald-300 border border-emeraldCore/40">✓ 已掌握</span>`
+                    : `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 text-gray-400">LV.${item.difficulty || 1}</span>`
+                  }
+                </div>
+              </div>
+
+              <h3 class="text-lg font-bold text-white group-hover:text-cyanNeon transition-colors leading-snug">
+                ${item.title}
+              </h3>
+              <p class="font-mono text-[10px] text-gray-500 mt-0.5 uppercase tracking-wider">${item.subtitle || ""}</p>
+              
+              <p class="text-xs text-gray-300/90 mt-3 leading-relaxed line-clamp-3">
+                ${item.summary}
+              </p>
+            </div>
+
+            <div class="mt-5 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5 overflow-hidden max-h-6">
+                ${(item.tags || []).slice(0, 3).map(t => `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-void/80 text-gray-400">#${t}</span>`).join("")}
+              </div>
+              <span class="text-xs font-mono text-cyanNeon group-hover:translate-x-1 transition-transform shrink-0 flex items-center gap-0.5">
+                研习 <i class="ph-bold ph-arrow-right"></i>
+              </span>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    /**
+     * =========================================================================
+     * 7. 突触闪卡模式 (Synapse Flashcards)
+     * =========================================================================
+     */
+    let currentFlashcardNodeId = null;
+
+    function renderFlashcard() {
+      if (window.KNOWLEDGE_BASE.length === 0) return;
+      if (flashcardIndex >= window.KNOWLEDGE_BASE.length) flashcardIndex = 0;
+      if (flashcardIndex < 0) flashcardIndex = window.KNOWLEDGE_BASE.length - 1;
+
+      const node = window.KNOWLEDGE_BASE[flashcardIndex];
+      currentFlashcardNodeId = node.id;
+
+      // 重置翻转状态
+      isFlashcardFlipped = false;
+      document.getElementById("fc-card-inner").classList.remove("rotate-y-180");
+
+      document.getElementById("fc-index").textContent = flashcardIndex + 1;
+      document.getElementById("fc-total").textContent = window.KNOWLEDGE_BASE.length;
+      document.getElementById("fc-category").textContent = node.category;
+      document.getElementById("fc-node-title").textContent = node.title;
+      document.getElementById("fc-front-text").textContent = node.flashcard?.front || `请阐述「${node.title}」的核心架构与工作原理？`;
+      document.getElementById("fc-back-text").textContent = node.flashcard?.back || node.summary;
+
+      const isMastered = masteredIds.has(node.id);
+      const badge = document.getElementById("fc-status-badge");
+      badge.textContent = isMastered ? "✓ 状态：已掌握" : "● 状态：学习中";
+      badge.className = isMastered ? "text-emerald-400 font-semibold" : "text-voltYellow";
+    }
+
+    function flipFlashcard() {
+      isFlashcardFlipped = !isFlashcardFlipped;
+      const inner = document.getElementById("fc-card-inner");
+      if (isFlashcardFlipped) inner.classList.add("rotate-y-180");
+      else inner.classList.remove("rotate-y-180");
+    }
+
+    function nextFlashcard() {
+      flashcardIndex = (flashcardIndex + 1) % window.KNOWLEDGE_BASE.length;
+      renderFlashcard();
+    }
+
+    function prevFlashcard() {
+      flashcardIndex = (flashcardIndex - 1 + window.KNOWLEDGE_BASE.length) % window.KNOWLEDGE_BASE.length;
+      renderFlashcard();
+    }
+
+    function markFlashcardMastery(mastered) {
+      if (!currentFlashcardNodeId) return;
+      if (mastered) {
+        masteredIds.add(currentFlashcardNodeId);
+        showToast("突触强化完成！已标记为掌握", "success");
+      } else {
+        masteredIds.delete(currentFlashcardNodeId);
+        showToast("已加入重点复习队列", "info");
+      }
+      saveKnowledgeToStorage();
+      syncAllViews();
+      nextFlashcard();
+    }
+
+    // 键盘快捷键支持闪卡
+    window.addEventListener("keydown", e => {
+      if (activeView !== "flashcards" || activeDrawerNodeId || !document.getElementById("registry-modal").classList.contains("hidden")) return;
+      if (e.code === "Space") { e.preventDefault(); flipFlashcard(); }
+      if (e.code === "ArrowRight") nextFlashcard();
+      if (e.code === "ArrowLeft") prevFlashcard();
+    });
+
+    /**
+     * =========================================================================
+     * 8. 深度阅读抽屉与交互测验 (Detail Drawer & Quiz)
+     * =========================================================================
+     */
+    function formatSimpleMarkdown(text) {
+      if (!text) return "";
+      return text
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>')
+        .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-white/10 text-cyanNeon font-mono text-xs">$1</code>');
+    }
+
+    function openNodeDrawer(nodeId) {
+      const node = window.KNOWLEDGE_BASE.find(n => n.id === nodeId);
+      if (!node) return;
+      activeDrawerNodeId = node.id;
+
+      const color = getCategoryColor(node.category);
+      const catEl = document.getElementById("drawer-category");
+      catEl.textContent = node.category;
+      catEl.style.color = color;
+      catEl.style.borderColor = color + "55";
+      catEl.style.backgroundColor = color + "18";
+
+      document.getElementById("drawer-difficulty").textContent = `LV.${node.difficulty || 1} 架构深度`;
+      document.getElementById("drawer-title").textContent = node.title;
+      document.getElementById("drawer-subtitle").textContent = node.subtitle || node.id.toUpperCase();
+
+      // 概述
+      document.getElementById("drawer-overview").innerHTML = formatSimpleMarkdown(node.content?.overview || node.summary);
+
+      // 架构步骤
+      const archList = node.content?.architecture || [];
+      document.getElementById("drawer-architecture").innerHTML = archList.length
+        ? archList.map(step => `
+            <div class="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-gray-200 leading-relaxed flex items-start gap-2.5">
+              <i class="ph-bold ph-caret-right text-voltYellow mt-0.5 shrink-0"></i>
+              <span>${formatSimpleMarkdown(step)}</span>
+            </div>
+          `).join("")
+        : `<p class="text-xs text-gray-500">暂无额外步骤拆解</p>`;
+
+      // 代码段
+      document.getElementById("drawer-code-title").innerHTML = `<i class="ph-bold ph-terminal-window"></i> 03 // ${node.content?.codeTitle || "实战代码 / PROMPT 模板"}`;
+      document.getElementById("drawer-code").textContent = node.content?.codeSnippet || "# 暂无代码示例";
+
+      // 随堂小测验
+      const quiz = node.content?.quiz;
+      const quizQ = document.getElementById("drawer-quiz-q");
+      const quizOpts = document.getElementById("drawer-quiz-options");
+      const quizFeedback = document.getElementById("drawer-quiz-feedback");
+      quizFeedback.classList.add("hidden");
+
+      if (quiz && Array.isArray(quiz.options)) {
+        quizQ.textContent = quiz.question;
+        quizOpts.innerHTML = quiz.options.map((opt, idx) => `
+          <button onclick="submitQuizAnswer('${node.id}', ${idx})" 
+            class="quiz-opt-btn w-full text-left p-3 rounded-xl bg-void/70 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-all flex items-center gap-2.5">
+            <span class="w-5 h-5 rounded-md bg-white/10 font-mono text-[11px] flex items-center justify-center shrink-0">${String.fromCharCode(65 + idx)}</span>
+            <span>${opt}</span>
+          </button>
+        `).join("");
+      } else {
+        quizQ.textContent = "思考题：如何将该知识点与你当前的 AI Agent 项目结合？";
+        quizOpts.innerHTML = "";
+      }
+
+      // 关联突触跳转标签
+      const connContainer = document.getElementById("drawer-connections");
+      const conns = (node.connections || [])
+        .map(cid => window.KNOWLEDGE_BASE.find(n => n.id === cid))
+        .filter(Boolean);
+
+      connContainer.innerHTML = conns.length
+        ? conns.map(c => `
+            <button onclick="openNodeDrawer('${c.id}')" class="px-3 py-1.5 rounded-xl bg-cyanNeon/10 hover:bg-cyanNeon/20 border border-cyanNeon/30 text-xs text-cyanNeon font-medium flex items-center gap-1.5 transition-all">
+              <i class="ph-bold ph-share-network"></i>
+              <span>${c.title}</span>
+            </button>
+          `).join("")
+        : `<span class="text-xs text-gray-500">暂无显式关联节点</span>`;
+
+      updateDrawerMasterBtn();
+
+      // 展开抽屉
+      document.getElementById("drawer-backdrop").classList.remove("hidden");
+      const drawer = document.getElementById("node-drawer");
+      drawer.classList.remove("drawer-exit");
+      drawer.classList.add("drawer-enter");
+      document.getElementById("drawer-body").scrollTop = 0;
+    }
+
+    function closeNodeDrawer() {
+      activeDrawerNodeId = null;
+      document.getElementById("drawer-backdrop").classList.add("hidden");
+      const drawer = document.getElementById("node-drawer");
+      drawer.classList.remove("drawer-enter");
+      drawer.classList.add("drawer-exit");
+    }
+
+    function submitQuizAnswer(nodeId, selectedIdx) {
+      const node = window.KNOWLEDGE_BASE.find(n => n.id === nodeId);
+      if (!node || !node.content?.quiz) return;
+      const quiz = node.content.quiz;
+      const isCorrect = selectedIdx === quiz.answerIndex;
+
+      const btns = document.querySelectorAll(".quiz-opt-btn");
+      btns.forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === quiz.answerIndex) {
+          btn.classList.add("border-emeraldCore", "bg-emeraldCore/20", "text-emerald-200");
+        } else if (idx === selectedIdx && !isCorrect) {
+          btn.classList.add("border-magentaPulse", "bg-magentaPulse/20", "text-magentaPulse");
+        }
+      });
+
+      const fb = document.getElementById("drawer-quiz-feedback");
+      fb.classList.remove("hidden");
+      fb.className = `mt-3 p-3 rounded-xl text-xs leading-relaxed border ${
+        isCorrect ? "bg-emeraldCore/15 border-emeraldCore/40 text-emerald-200" : "bg-magentaPulse/15 border-magentaPulse/40 text-pink-200"
+      }`;
+      fb.innerHTML = `<strong>${isCorrect ? "✓ 回答正确！" : "✕ 思路偏差："}</strong> ${quiz.explanation}`;
+
+      if (isCorrect && !masteredIds.has(nodeId)) {
+        masteredIds.add(nodeId);
+        saveKnowledgeToStorage();
+        syncAllViews();
+        updateDrawerMasterBtn();
+        showToast("测验通过！已自动点亮星图掌握状态", "success");
+      }
+    }
+
+    function updateDrawerMasterBtn() {
+      if (!activeDrawerNodeId) return;
+      const btn = document.getElementById("drawer-master-btn");
+      const isMastered = masteredIds.has(activeDrawerNodeId);
+      if (isMastered) {
+        btn.className = "w-full py-2.5 px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all bg-emeraldCore/20 border border-emeraldCore/50 text-emerald-300 hover:bg-emeraldCore/30";
+        btn.innerHTML = `<i class="ph-bold ph-check-circle text-base"></i> 已点亮掌握状态（点击取消）`;
+      } else {
+        btn.className = "w-full py-2.5 px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all bg-cyanNeon text-void hover:brightness-110 shadow-[0_0_20px_rgba(0,240,255,0.25)]";
+        btn.innerHTML = `<i class="ph-bold ph-lightning text-base"></i> 标记为已掌握`;
+      }
+    }
+
+    function toggleCurrentNodeMastered() {
+      if (!activeDrawerNodeId) return;
+      if (masteredIds.has(activeDrawerNodeId)) {
+        masteredIds.delete(activeDrawerNodeId);
+        showToast("已取消掌握标记", "info");
+      } else {
+        masteredIds.add(activeDrawerNodeId);
+        showToast("节点已点亮掌握！", "success");
+      }
+      saveKnowledgeToStorage();
+      updateDrawerMasterBtn();
+      syncAllViews();
+    }
+
+    function copyDrawerCode() {
+      const codeText = document.getElementById("drawer-code").textContent;
+      const textarea = document.createElement("textarea");
+      textarea.value = codeText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      showToast("代码已复制到剪贴板", "success");
+    }
+
+    /**
+     * =========================================================================
+     * 9. 动态知识注入 & JSON 管理器 (Knowledge Registry Modal)
+     * =========================================================================
+     */
+    function openRegistryModal() {
+      const modal = document.getElementById("registry-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+
+      // 填充关联节点多选框
+      const select = document.getElementById("form-connections-select");
+      select.innerHTML = window.KNOWLEDGE_BASE.map(n => `<option value="${n.id}">${n.title} (${n.category})</option>`).join("");
+
+      // 同步最新 JSON 到编辑器
+      document.getElementById("json-editor-area").value = JSON.stringify(window.KNOWLEDGE_BASE, null, 2);
+    }
+
+    function closeRegistryModal() {
+      const modal = document.getElementById("registry-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function switchRegistryTab(tab) {
+      const formPanel = document.getElementById("reg-panel-form");
+      const jsonPanel = document.getElementById("reg-panel-json");
+      const tabForm = document.getElementById("reg-tab-form");
+      const tabJson = document.getElementById("reg-tab-json");
+
+      if (tab === "form") {
+        formPanel.classList.remove("hidden");
+        jsonPanel.classList.add("hidden");
+        tabForm.className = "px-4 py-2 text-xs font-semibold border-b-2 border-cyanNeon text-cyanNeon";
+        tabJson.className = "px-4 py-2 text-xs font-medium border-b-2 border-transparent text-gray-400 hover:text-white";
+      } else {
+        formPanel.classList.add("hidden");
+        jsonPanel.classList.remove("hidden");
+        tabJson.className = "px-4 py-2 text-xs font-semibold border-b-2 border-voltYellow text-voltYellow";
+        tabForm.className = "px-4 py-2 text-xs font-medium border-b-2 border-transparent text-gray-400 hover:text-white";
+        document.getElementById("json-editor-area").value = JSON.stringify(window.KNOWLEDGE_BASE, null, 2);
+      }
+    }
+
+    function handleAddKnowledgeForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const selectedConns = Array.from(document.getElementById("form-connections-select").selectedOptions).map(o => o.value);
+
+      const newNode = {
+        id: "node-" + Date.now().toString(36),
+        category: fd.get("category").trim(),
+        title: fd.get("title").trim(),
+        subtitle: (fd.get("subtitle") || "CUSTOM KNOWLEDGE UNIT").trim().toUpperCase(),
+        difficulty: Number(fd.get("difficulty") || 2),
+        tags: (fd.get("tags") || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        summary: fd.get("summary").trim(),
+        connections: selectedConns,
+        content: {
+          overview: fd.get("overview").trim(),
+          architecture: (fd.get("architecture") || "").split("\n").map(s => s.trim()).filter(Boolean),
+          codeTitle: "实战代码 / PROMPT 演练",
+          codeSnippet: fd.get("codeSnippet") || "# 暂无附加代码"
+        },
+        flashcard: {
+          front: (fd.get("flashcardFront") || `请简述「${fd.get("title").trim()}」的核心机制？`).trim(),
+          back: (fd.get("flashcardBack") || fd.get("summary").trim()).trim()
+        }
+      };
+
+      window.KNOWLEDGE_BASE.push(newNode);
+      saveKnowledgeToStorage();
+      syncAllViews();
+      e.target.reset();
+      closeRegistryModal();
+      showToast(`新节点「${newNode.title}」已成功注入星图！`, "success");
+    }
+
+    function applyRawJSON() {
+      try {
+        const raw = document.getElementById("json-editor-area").value;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error("根节点必须是 JSON 数组 []");
+        window.KNOWLEDGE_BASE = parsed;
+        saveKnowledgeToStorage();
+        syncAllViews();
+        closeRegistryModal();
+        showToast(`JSON 热重载成功，当前共 ${parsed.length} 个知识节点`, "success");
+      } catch (err) {
+        showToast("JSON 语法校验失败: " + err.message, "error");
+      }
+    }
+
+    function exportKnowledgeJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(window.KNOWLEDGE_BASE, null, 2));
+      const dlAnchor = document.createElement("a");
+      dlAnchor.setAttribute("href", dataStr);
+      dlAnchor.setAttribute("download", `neuro-nexus-knowledge-${new Date().toISOString().slice(0,10)}.json`);
+      document.body.appendChild(dlAnchor);
+      dlAnchor.click();
+      dlAnchor.remove();
+      showToast("全量知识库 JSON 已导出", "success");
+    }
+
+    function resetDefaultKnowledge() {
+      localStorage.removeItem(STORAGE_KEY_DATA);
+      const rawScript = document.getElementById("knowledge-data").textContent;
+      window.KNOWLEDGE_BASE = JSON.parse(rawScript);
+      saveKnowledgeToStorage();
+      syncAllViews();
+      document.getElementById("json-editor-area").value = JSON.stringify(window.KNOWLEDGE_BASE, null, 2);
+      showToast("已恢复内置 AI & Agent 初始知识库", "info");
+    }
+
+    /**
+     * 10. 启动入口
+     */
+    window.addEventListener("resize", () => {
+      if (activeView === "constellation") resizeCanvas();
+    });
+
+    window.onload = function () {
+      initKnowledgeBase();
+      resizeCanvas();
+      resetCanvasCamera();
+      animateConstellation();
+    };
+  </script>
+</body>
+</html>
