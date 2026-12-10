@@ -2717,6 +2717,7 @@
       const ceCurrent = $('ce-current');
       const ceNew = $('ce-new');
       const ceCode = $('ce-code');
+      const ceCodeHint = $('ce-code-hint');
       const ceSend = $('ce-send');
       const ceConfirm = $('ce-confirm');
       const ceMsg = $('ce-msg');
@@ -2725,6 +2726,7 @@
 
       let forcedMode = false;   // 是否强制模式（后台名单命中，禁止关闭）
       let pollTimer = null;
+      let ceCodeHintTimer = null;   // 验证码提示自动隐藏计时器
 
       // 翻译辅助：实时读取当前语言文案，缺失时回退到中文
       const t = (k, fb) => { const d = window.translations && window.translations[window.currentLang]; return (d && d[k]) ? d[k] : (fb || ''); };
@@ -2751,6 +2753,9 @@
         ceNew.value = '';
         ceCode.value = '';
         hideMsg();
+        // 清掉上一次的验证码提示，避免残留
+        clearTimeout(ceCodeHintTimer);
+        if (ceCodeHint) ceCodeHint.classList.add('hidden');
         ceModal.classList.remove('hidden');
         if (forcedMode) {
           ceClose.style.display = 'none'; // 隐藏关闭按钮
@@ -2795,8 +2800,11 @@
           const data = await resp.json();
           if (data.success) {
             // 成功提示由内联绿色 hint 展示，不再走底部 showMsg
-            const hint = document.getElementById('ce-code-hint');
-            if (hint) hint.classList.remove('hidden');
+            if (ceCodeHint) {
+              ceCodeHint.classList.remove('hidden');
+              clearTimeout(ceCodeHintTimer);
+              ceCodeHintTimer = setTimeout(() => ceCodeHint.classList.add('hidden'), 300000);
+            }
           }
           else showMsg(data.message || t('change_email_send_failed', '发送失败'), true);
         } catch (e) { showMsg(t('change_email_network_error', '网络错误，请稍后重试'), true); }
@@ -3001,6 +3009,9 @@
                     <button id="switch-mode" class="text-[var(--neon-blue)] hover:underline" data-i18n="modal_register">注册</button>
                     <button id="forgot-pwd" class="text-zinc-500 text-xs hover:text-[var(--neon-blue)] ml-1" data-i18n="modal_forgot_password">忘记密码？</button>
                 </p>
+            </div>
+            <div class="mt-0.5 text-center">
+                <button type="button" id="auth-complaint-hint" class="text-xs text-zinc-500 hover:text-[var(--neon-blue)]" data-i18n="auth_complaint_hint">遇到问题？点击投诉</button>
             </div>
             <div id="auth-message" class="mt-4 text-center text-xs hidden"></div>
 
@@ -5387,6 +5398,9 @@
                 if (registerSliderCtl) registerSliderCtl.reset();
                 if (registerTextCtl) registerTextCtl.reset();
                 if (registerAudioCtl) registerAudioCtl.reset();
+                // 重置时隐藏上一次的验证码提示（验证码有效期已过/需重新发送）
+                const codeHint = document.getElementById('verify-code-hint');
+                if (codeHint) codeHint.classList.add('hidden');
             };
 
             const toggleMode = () => {
@@ -5449,6 +5463,29 @@
                 resetRegVerifyState();
             };
             
+            // 登录/注册弹窗内的投诉入口（未登录也可提交）
+            const openAuthComplaint = () => {
+                const cm = document.getElementById('complaint-modal');
+                if (!cm) return;
+                const dict = translations[currentLang];
+                const cmTitle = cm.querySelector('h2');
+                const cmLabel = cm.querySelector('label');
+                const cmSubmit = cm.querySelector('button[type="submit"]');
+                const cmContent = document.getElementById('complaint-content');
+                const cmMsg = document.getElementById('complaint-message');
+                cm.dataset.type = 'complaint';
+                cm.dataset.anonymous = '1';
+                if (dict) {
+                    if (cmTitle) cmTitle.textContent = dict.complaint_title;
+                    if (cmLabel) cmLabel.textContent = dict.complaint_content;
+                    if (cmSubmit) cmSubmit.textContent = dict.complaint_submit;
+                    if (cmContent) cmContent.placeholder = dict.complaint_placeholder;
+                }
+                if (cmMsg) cmMsg.classList.add('hidden');
+                if (cmContent) cmContent.value = '';
+                cm.classList.remove('hidden');
+            };
+
             const openModal = () => {
                 isLogin = true;
                 els.modal.classList.remove('mode-register');
@@ -6426,6 +6463,7 @@
                     if (submitBtn) submitBtn.textContent = '提交投诉';
                 }
                 delete modal.dataset.type;
+                delete modal.dataset.anonymous;
             };
             
             const toggleModal = (show) => {
@@ -6440,7 +6478,9 @@
             
             form?.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                if (!userInfo || !content.value.trim()) return showComplaintMsg('请先登录', true, msg);
+                const anonymous = modal.dataset.anonymous === '1';
+                if ((!userInfo && !anonymous) || !content.value.trim()) return showComplaintMsg('请先登录', true, msg);
+                const uname = userInfo?.username || '未登录用户';
                 
                 const dict = translations[currentLang];
                 const submitBtn = form.querySelector('button');
@@ -6451,22 +6491,22 @@
                 const type = getType();
                 let txt, successMsg;
                 if (type === 'ad') {
-                    txt = `[广告招商] 用户: ${userInfo.username}\n需求: ${content.value.trim()}`;
+                    txt = `[广告招商] 用户: ${uname}\n需求: ${content.value.trim()}`;
                     successMsg = dict ? dict.complaint_ad_success : '申请提交成功！我们会尽快联系您。';
                 } else if (type === 'agent') {
-                    txt = `[成为代理] 用户: ${userInfo.username}\n需求: ${content.value.trim()}`;
+                    txt = `[成为代理] 用户: ${uname}\n需求: ${content.value.trim()}`;
                     successMsg = dict ? dict.agent_success : '代理商申请提交成功！我们会尽快联系您。';
                 } else if (type === 'invest') {
-                    txt = `[投资入股] 用户: ${userInfo.username}\n需求: ${content.value.trim()}`;
+                    txt = `[投资入股] 用户: ${uname}\n需求: ${content.value.trim()}`;
                     successMsg = dict ? dict.invest_success : '投资申请提交成功！我们会尽快联系您。';
                 } else if (type === 'custom') {
-                    txt = `[定制节点] 用户: ${userInfo.username}\n需求: ${content.value.trim()}`;
+                    txt = `[定制节点] 用户: ${uname}\n需求: ${content.value.trim()}`;
                     successMsg = dict ? dict.complaint_custom_success : '定制申请提交成功！我们会尽快联系您。';
                 } else if (type === 'reply') {
-                    txt = `[回复] 用户: ${userInfo.username}\n内容: ${content.value.trim()}`;
+                    txt = `[回复] 用户: ${uname}\n内容: ${content.value.trim()}`;
                     successMsg = dict ? dict.notification_reply_success : '回复发送成功！';
                 } else {
-                    txt = `[投诉] 用户: ${userInfo.username}\n内容: ${content.value.trim()}`;
+                    txt = `[投诉] 用户: ${uname}\n内容: ${content.value.trim()}`;
                     successMsg = dict ? dict.complaint_success : '提交成功！';
                 }
                 const send = (u) => messageApiRequest('/api/send-message', 'POST', { content: txt, target: 'single', username: u });
@@ -7659,6 +7699,10 @@
                 });
                 els.close.addEventListener('click', closeModal);
                 els.modal.addEventListener('click', (e) => e.target === els.modal && closeModal());
+
+                // 投诉入口：打开现有投诉弹窗（未登录也可提交，提交时标记为匿名用户）
+                document.getElementById('auth-complaint-hint')?.addEventListener('click', openAuthComplaint);
+
                 els.switch.addEventListener('click', toggleMode);
                 els.form.addEventListener('submit', handleSubmit);
                 
@@ -7702,7 +7746,9 @@
                 let sendCodeCooldown = false;
                 let codeTimer = null;
                 let codeEndTime = 0;
+                let codeHintTimer = null;   // 验证码提示自动隐藏计时器
                 const CODE_GAP = 60000; // 验证码冷却时长(ms)
+                const CODE_VALID = 300000; // 验证码有效期(ms)：5 分钟
 
                 const resetCodeBtn = () => {
                     sendCodeCooldown = false;
@@ -7775,9 +7821,13 @@
                         const data = await res.json();
 
                         if (data.success) {
-                            // 成功提示由内联绿色 hint 展示，不再走底部 showMsg
+                            // 成功提示由内联绿色 hint 展示，不再走底部 showMsg；5 分钟后随验证码一起失效
                             const hint = document.getElementById('verify-code-hint');
-                            if (hint) hint.classList.remove('hidden');
+                            if (hint) {
+                                hint.classList.remove('hidden');
+                                clearTimeout(codeHintTimer);
+                                codeHintTimer = setTimeout(() => hint.classList.add('hidden'), CODE_VALID);
+                            }
                         } else {
                             showMsg(data.message || '发送失败，请稍后重试', true);
                             resetCodeBtn();

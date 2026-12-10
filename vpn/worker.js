@@ -647,12 +647,12 @@ function verifySign(method, target, bodyStr, ts, nc, fp) {
 // 优先匹配 platform-arch，找不到时回退到 platform
 // iOS 暂无安装包，不放进下载表
 const R2_DOWNLOAD_BASE = 'https://download.funbua.uk/latest';
-const APP_UPDATE_VERSION = '1.2.3';
+const APP_UPDATE_VERSION = '1.2.5';
 const APP_UPDATE = {
   version: APP_UPDATE_VERSION,
   // 强制更新：设置版本号后，本地版本与之不一致时必须更新，弹窗不可关闭；留空表示不强制
   // 例：forceUpdateVersion: '1.2.2' 表示低于/不等于 1.2.2 的用户必须更新
-  forceUpdateVersion: '1.2.3',
+  forceUpdateVersion: '1.2.5',
   downloads: {
     // Android
     'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-arm64.apk`,
@@ -1631,7 +1631,7 @@ export default {
         let result;
         try {
           result = await DB
-            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, max_devices, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 3, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
+            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, max_devices, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 3, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)')
             .bind(username, password, finalBalance, new Date().toISOString().slice(0, 19).replace('T', ' '), userInviteCode, '', '', '', pricePlanStr, '{}', securityAnswer || '', '[]', source || '', site || '', notTrustedValue, '[]', web3AddressLower || '', newCardNumber)
             .run();
         } catch (e) {
@@ -2851,6 +2851,28 @@ export default {
           let daysRemaining = isVipValid ? Math.max(0, Math.ceil((expireDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : 0;
 
           const nowStr = now.toISOString().slice(0, 19).replace('T', ' ');
+
+          // VIP 在本配额周期内到期时一次性清零用量并开启新周期：
+          // 用 quota_reset_date 推到下一周期作为「已重置」标记，避免每次查询都清零。
+          let trafficReset = false;
+          if (!isVipValid && expireDate && user.quota_reset_date) {
+            const cycleStart = new Date(user.quota_reset_date.replace(' ', 'T') + 'Z');
+            cycleStart.setUTCMonth(cycleStart.getUTCMonth() - 1);
+            if (expireDate > cycleStart && expireDate <= now) {
+              const nextReset = new Date(now);
+              nextReset.setUTCMonth(nextReset.getUTCMonth() + 1);
+              const nextResetStr = nextReset.toISOString().slice(0, 19).replace('T', ' ');
+              await DB.batch([
+                DB.prepare('UPDATE user SET used_quota = 0, quota_reset_date = ? WHERE username = ?').bind(nextResetStr, username),
+                DB.prepare('UPDATE traffic_packs SET used = 0 WHERE username = ?').bind(username),
+                DB.prepare('UPDATE traffic_devices SET up_total = 0, down_total = 0 WHERE username = ?').bind(username),
+              ]);
+              user.used_quota = 0;
+              user.quota_reset_date = nextResetStr;
+              trafficReset = true;
+            }
+          }
+
           const packsResult = await DB.prepare(
             'SELECT id, gb, used, days, price, expire, created_at FROM traffic_packs WHERE username = ? AND expire > ? ORDER BY expire ASC, created_at ASC'
           ).bind(username, nowStr).all();
@@ -2882,7 +2904,8 @@ export default {
               bonus_remaining_gb: bonusRemainingGb,
               bonus_packs: bonusPacks,
               is_vip_valid: isVipValid, days_remaining: daysRemaining, auto_renew: !!user.auto_rewn,
-              max_devices: Number(user.max_devices) || 3
+              max_devices: Number(user.max_devices) || 3,
+              traffic_reset: trafficReset
             }
           });
         } catch (err) {
