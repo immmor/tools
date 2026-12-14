@@ -647,36 +647,47 @@ function verifySign(method, target, bodyStr, ts, nc, fp) {
 // 优先匹配 platform-arch，找不到时回退到 platform
 // iOS 暂无安装包，不放进下载表
 const R2_DOWNLOAD_BASE = 'https://download.funbua.uk/latest';
-const APP_UPDATE_VERSION = '1.2.5';
-const APP_UPDATE = {
-  version: APP_UPDATE_VERSION,
-  // 强制更新：设置版本号后，本地版本与之不一致时必须更新，弹窗不可关闭；留空表示不强制
-  // 例：forceUpdateVersion: '1.2.2' 表示低于/不等于 1.2.2 的用户必须更新
-  forceUpdateVersion: '1.2.5',
-  downloads: {
-    // Android
-    'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-arm64.apk`,
-    'android-armv7': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-armv7.apk`,
-    'android-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-x64.apk`,
-    android: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-android-arm64.apk`,
-    // macOS
-    'macos-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-arm64.dmg`,
-    'macos-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-x64.dmg`,
-    macos: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-macos-arm64.dmg`,
-    // Windows
-    'windows-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-x64.exe`,
-    'windows-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-arm64.exe`,
-    windows: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-windows-x64.exe`,
-    // Linux
-    'linux-x64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-x64.deb`,
-    'linux-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-arm64.deb`,
-    linux: `${R2_DOWNLOAD_BASE}/Phantom-${APP_UPDATE_VERSION}-linux-x64.deb`
-  },
-  changelog: [
-    '视觉与交互体验优化',
-    '修复已知问题'
-  ]
-};
+// 版本号由 Worker 环境变量下发，CI 发布时自动更新，无需再改代码：
+//   APP_UPDATE_VERSION    最新版本号（未设置时回退到 FALLBACK_APP_VERSION）
+//   FORCE_UPDATE_VERSION  强制更新版本号；未设置或设为 none 表示不强制（默认），
+//                         设为具体版本号时，低于该版本的客户端必须更新
+const FALLBACK_APP_VERSION = '1.2.7';
+const APP_UPDATE_CHANGELOG = [
+  '视觉与交互体验优化',
+  '修复已知问题'
+];
+
+function buildAppUpdate(env) {
+  const norm = (value) => String(value).trim().replace(/^v/i, '');
+  const version = norm(env.APP_UPDATE_VERSION || FALLBACK_APP_VERSION);
+  const rawForce = norm(env.FORCE_UPDATE_VERSION || 'none');
+  const forceUpdateVersion =
+    rawForce && rawForce.toLowerCase() !== 'none' ? rawForce : '';
+  return {
+    version,
+    forceUpdateVersion,
+    downloads: {
+      // Android
+      'android-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-android-arm64.apk`,
+      'android-armv7': `${R2_DOWNLOAD_BASE}/Phantom-${version}-android-armv7.apk`,
+      'android-x64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-android-x64.apk`,
+      android: `${R2_DOWNLOAD_BASE}/Phantom-${version}-android-arm64.apk`,
+      // macOS
+      'macos-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-macos-arm64.dmg`,
+      'macos-x64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-macos-x64.dmg`,
+      macos: `${R2_DOWNLOAD_BASE}/Phantom-${version}-macos-arm64.dmg`,
+      // Windows
+      'windows-x64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-windows-x64.exe`,
+      'windows-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-windows-arm64.exe`,
+      windows: `${R2_DOWNLOAD_BASE}/Phantom-${version}-windows-x64.exe`,
+      // Linux
+      'linux-x64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-linux-x64.deb`,
+      'linux-arm64': `${R2_DOWNLOAD_BASE}/Phantom-${version}-linux-arm64.deb`,
+      linux: `${R2_DOWNLOAD_BASE}/Phantom-${version}-linux-x64.deb`
+    },
+    changelog: APP_UPDATE_CHANGELOG
+  };
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -744,6 +755,7 @@ export default {
       // ========== App 更新检查：版本号匹配检测，按平台+架构返回下载链接 ==========
       // GET /api/app/update?version=1.2.1&platform=android&arch=arm64
       if (path === '/api/app/update' && request.method === 'GET') {
+        const APP_UPDATE = buildAppUpdate(env);
         const version = (url.searchParams.get('version') || '').replace(/^v/i, '');
         const platform = (url.searchParams.get('platform') || '').toLowerCase();
         const arch = (url.searchParams.get('arch') || '').toLowerCase();
@@ -790,22 +802,37 @@ export default {
           return resJson({ code: 401, msg: '登录态无效' }, 401);
         }
         const dev = await DB.prepare(
-          'SELECT up_total, down_total FROM traffic_devices WHERE device_id = ? AND username = ?'
+          'SELECT up_total, down_total, updated_at FROM traffic_devices WHERE device_id = ? AND username = ?'
         ).bind(deviceId, username).first();
-        const delta = Math.max(0, up - (Number(dev?.up_total) || 0)) +
-          Math.max(0, down - (Number(dev?.down_total) || 0));
         const now = new Date();
         let resetAt = user.quota_reset_date
           ? new Date(user.quota_reset_date.replace(' ', 'T') + 'Z')
           : null;
         let usedQuota = Number(user.used_quota) || 0;
-        if (!resetAt || resetAt <= now) {
+        const cycleReset = !resetAt || resetAt <= now;
+        if (cycleReset) {
           usedQuota = 0;
           resetAt = new Date(Date.UTC(
             now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate(),
             now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()
           ));
         }
+        // quota_reset_date 存的是下次重置时间，回退一个月即本周期起点。
+        const cycleStart = new Date(resetAt);
+        cycleStart.setUTCMonth(cycleStart.getUTCMonth() - 1);
+        const deviceUpdatedAt = dev?.updated_at
+          ? new Date(String(dev.updated_at).replace(' ', 'T') + 'Z')
+          : null;
+        // 其他设备可能在周期切换后仍上报旧累计；首次上报只确认重置，不计费。
+        const deviceNeedsCycleAck =
+          !cycleReset &&
+          deviceUpdatedAt instanceof Date &&
+          !Number.isNaN(deviceUpdatedAt.getTime()) &&
+          deviceUpdatedAt < cycleStart;
+        const delta = deviceNeedsCycleAck
+          ? 0
+          : Math.max(0, up - (Number(dev?.up_total) || 0)) +
+            Math.max(0, down - (Number(dev?.down_total) || 0));
 
         // 先扣月配额，溢出部分再按到期时间从早到晚扣流量包
         let remainingMb = delta / (1024 * 1024);
@@ -822,11 +849,33 @@ export default {
           'SELECT id, gb, used, days, price, expire, created_at FROM traffic_packs WHERE username = ? AND expire > ? ORDER BY expire ASC, created_at ASC'
         ).bind(username, nowStr).all()).results || []).filter(isAddTrafficPack);
 
-        const batch = [
-          DB.prepare(
-            'INSERT INTO traffic_devices (device_id, username, device_name, up_total, down_total, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET username = excluded.username, device_name = excluded.device_name, up_total = MAX(up_total, excluded.up_total), down_total = MAX(down_total, excluded.down_total), updated_at = excluded.updated_at'
-          ).bind(deviceId, username, deviceName, up, down, nowStr),
-        ];
+        const batch = [];
+        if (cycleReset) {
+          // 新周期从 0 重新累计：当前设备写 0，其余设备也归零但保留旧 updated_at，
+          // 作为“未确认重置”的标记，等它们上报时只确认不计费。
+          batch.push(
+            DB.prepare(
+              'INSERT INTO traffic_devices (device_id, username, device_name, up_total, down_total, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET username = excluded.username, device_name = excluded.device_name, up_total = 0, down_total = 0, updated_at = excluded.updated_at'
+            ).bind(deviceId, username, deviceName, 0, 0, nowStr),
+          );
+          batch.push(
+            DB.prepare(
+              'UPDATE traffic_devices SET up_total = 0, down_total = 0 WHERE username = ? AND device_id <> ?'
+            ).bind(username, deviceId),
+          );
+        } else if (deviceNeedsCycleAck) {
+          batch.push(
+            DB.prepare(
+              'UPDATE traffic_devices SET up_total = 0, down_total = 0, updated_at = ? WHERE username = ? AND device_id = ?'
+            ).bind(nowStr, username, deviceId),
+          );
+        } else {
+          batch.push(
+            DB.prepare(
+              'INSERT INTO traffic_devices (device_id, username, device_name, up_total, down_total, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET username = excluded.username, device_name = excluded.device_name, up_total = MAX(up_total, excluded.up_total), down_total = MAX(down_total, excluded.down_total), updated_at = excluded.updated_at'
+            ).bind(deviceId, username, deviceName, up, down, nowStr),
+          );
+        }
         for (const pack of packRows) {
           if (packDeltaGb <= 0) break;
           const packGb = Number(pack.gb) || 0;
@@ -871,7 +920,8 @@ export default {
             })),
             up_total: sums?.up || 0,
             down_total: sums?.down || 0,
-            quota_reset_date: resetStr
+            quota_reset_date: resetStr,
+            traffic_reset: cycleReset || deviceNeedsCycleAck
           }
         });
       }
@@ -2839,7 +2889,7 @@ export default {
           if (!username) return resJson({ code: 400, msg: '缺少username参数' }, 400);
 
           let user = await DB
-            .prepare('SELECT username, v_expire_date, v_token, v_link_clash, v_link_v2ray, auto_rewn, balance, price_plan, monthly_quota, used_quota, quota_reset_date, bonus_quota_monthly, bonus_expire_monthly, bonus_quota_annual, bonus_expire_annual, max_devices FROM user WHERE username = ?')
+            .prepare('SELECT username, v_expire_date, v_token, v_link_clash, v_link_v2ray, auto_rewn, balance, price_plan, monthly_quota, used_quota, quota_reset_date, bonus_quota_monthly, bonus_expire_monthly, bonus_quota_annual, bonus_expire_annual, max_devices, last_checkin FROM user WHERE username = ?')
             .bind(username)
             .first();
 
@@ -2873,6 +2923,10 @@ export default {
             }
           }
 
+          const trafficSums = await DB.prepare(
+            'SELECT COALESCE(SUM(up_total), 0) AS up, COALESCE(SUM(down_total), 0) AS down FROM traffic_devices WHERE username = ?'
+          ).bind(username).first();
+
           const packsResult = await DB.prepare(
             'SELECT id, gb, used, days, price, expire, created_at FROM traffic_packs WHERE username = ? AND expire > ? ORDER BY expire ASC, created_at ASC'
           ).bind(username, nowStr).all();
@@ -2903,9 +2957,12 @@ export default {
               bonus_used_gb: bonusUsedGb,
               bonus_remaining_gb: bonusRemainingGb,
               bonus_packs: bonusPacks,
+              up_total: trafficSums?.up || 0,
+              down_total: trafficSums?.down || 0,
               is_vip_valid: isVipValid, days_remaining: daysRemaining, auto_renew: !!user.auto_rewn,
               max_devices: Number(user.max_devices) || 3,
-              traffic_reset: trafficReset
+              traffic_reset: trafficReset,
+              last_checkin: user.last_checkin || null
             }
           });
         } catch (err) {

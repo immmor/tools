@@ -1232,7 +1232,7 @@ let currentUser=null,currentPage='dashboard',payMethod='creem',creditAmount=5,cn
 // 来自 index 余额不足跳转发来的参数：return=支付成功后返回的原界面；plan=月付/年付决定最小充值额度
 let returnUrl=new URLSearchParams(location.search).get('return')||'';
 const PLAN_MIN_AMOUNT={monthly:{creem:10,alipay_static:30,usdt:100},annual:{creem:100,alipay_static:100,usdt:100}};
-let _creemReturnUrl='',_creemReturnOrderNo='';
+let _creemReturnUrl='',_creemReturnOrderNo='',_autoPayOnce=false;
 
 // ============ 登录态解码：p_token 内已打包 userInfo + pricePlan + exp（混淆，可逆，与 worker 同密钥） ============
 const LOGIN_OBF_KEY = 'PHANTOM_LOGIN_OBF_KEY_2024';
@@ -1813,8 +1813,10 @@ function enterMain(){
   const _isJump=!!_jumpParams.get('plan')||!!_jumpParams.get('return');
   switchPage(_isJump?'recharge':'dashboard');
   loadRealNameHistory();
-  // 只预选支付方式与最小额度，不再自动拉起支付，避免用户想换方式时被直接带进结账页
+  // 选好方式与金额后自动建单；只在带 ticket 从 index 跳转时触发一次，返回/刷新后 URL 已无 ticket，不会重复拉起
+  const _hadReturn=!!_creemReturnUrl;
   applyPlanAndMethod();handleCreemReturn();
+  if(_autoPayOnce&&!_hadReturn){_autoPayOnce=false;setTimeout(handlePay,500);}
 }
 
 // Balance（默认隐藏金额，点眼睛切换）
@@ -2987,6 +2989,10 @@ function initApp(){
     if(orderNo&&url){_creemReturnOrderNo=orderNo;_creemReturnUrl=url;}
   }
   const params=new URLSearchParams(window.location.search),ticket=params.get('ticket');
+  // 带 ticket/plan/return 说明是新一轮跳转，此时残留的回跳标记是上次取消留下的，直接丢弃
+  if(ticket||params.get('plan')||params.get('return')){_creemReturnUrl='';_creemReturnOrderNo='';}
+  // 从 index 带 ticket 跳转充值：进入后自动建单（仅一次）
+  _autoPayOnce=!!ticket&&(!!params.get('plan')||!!params.get('return'));
   // 若 URL 带 ticket（来自 index 免密登录），优先用 ticket 登录，顶掉本地已有会话
   if(ticket){
     // 仅清理 ticket 参数，保留 return/plan/method/lang/theme 等其它参数
