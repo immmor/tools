@@ -98,11 +98,11 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <span class="sp"></span>
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <span class="sp"></span>
-  <button id="bCopy">复制 Markdown</button>
+  <button id="bCopyN" title="复制选中节点（含子节点）">复制</button><button id="bPaste" title="粘贴为当前节点的子节点">粘贴</button><button id="bCopy">复制 Markdown</button>
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
-<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
+<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
 <script>
 const COL=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
@@ -489,6 +489,41 @@ function copyText(s){
  const fb=()=>{const a=document.createElement('textarea');a.value=s;document.body.appendChild(a);a.select();try{document.execCommand('copy');msg('已复制 Markdown')}catch(e){msg('复制失败')}a.remove()};
  try{navigator.clipboard.writeText(s).then(()=>msg('已复制 Markdown'),fb)}catch(e){fb()}}
 
+/* ---------- 节点复制 / 粘贴 ---------- */
+const CLIP_TAG='<<mm-nodes>>';let clipNodes=null;
+const cleanNode=n=>({text:n.text,fold:!!n.fold,children:(n.children||[]).map(cleanNode)});
+const countNodes=ls=>ls.reduce((a,n)=>a+1+countNodes(n.children||[]),0);
+function copyNodes(){
+ const cand=[...sels].filter(id=>find(id));if(!cand.length)return null;
+ const set=new Set(cand);
+ const tops=cand.filter(id=>{let p=find(id).p;while(p){if(set.has(p.id))return false;p=find(p.id).p}return true});
+ const list=[];tops.forEach(id=>{const n=find(id).n;if(n===root)list.push(...n.children);else list.push(n)});
+ if(!list.length)return null;
+ return{v:1,nodes:list.map(cleanNode)}}
+const parseClip=t=>{if(!t)return null;let s=String(t).trim();if(!s.startsWith(CLIP_TAG))return null;
+ try{const d=JSON.parse(s.slice(CLIP_TAG.length));return d&&Array.isArray(d.nodes)&&d.nodes.length?d:null}catch(e){return null}};
+function pasteNodes(d){
+ if(!d||!Array.isArray(d.nodes)||!d.nodes.length)return false;
+ const target=find(sel)||find(root.id);if(!target)return false;
+ push();openNode(target.n);
+ const build=x=>{const n=mk(typeof x.text==='string'?x.text:'');n.fold=!!x.fold;n.children=(x.children||[]).map(build);return n};
+ const made=d.nodes.map(build);made.forEach(n=>target.n.children.push(n));
+ sel=made[0].id;sels=new Set(made.map(n=>n.id));done();
+ msg('已粘贴 '+countNodes(d.nodes)+' 个节点');return true}
+function copyNodesToClip(d){
+ clipNodes=d;const s=CLIP_TAG+JSON.stringify(d);
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).then(()=>{},()=>{});return}}catch(e){}
+ const a=document.createElement('textarea');a.value=s;a.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove()}
+function copySelected(){
+ const d=copyNodes();if(!d)return msg('请先选择要复制的节点');
+ copyNodesToClip(d);msg('已复制 '+countNodes(d.nodes)+' 个节点')}
+async function pasteFromClip(){
+ let d=null;
+ try{if(navigator.clipboard&&navigator.clipboard.readText){d=parseClip(await navigator.clipboard.readText())}}catch(e){}
+ if(!d)d=parseClip(clipNodes&&CLIP_TAG+JSON.stringify(clipNodes))||clipNodes;
+ if(!d)return msg('剪贴板里没有可粘贴的节点');
+ pasteNodes(d)}
+
 /* ---------- interaction ---------- */
 const nid=e=>{const el=e.target.closest('.node');return el?+el.dataset.id:0};
 /* 在光标处插入换行：记录光标位置，用 Range 塞入 \n，避免 execCommand 在手机上失效 */
@@ -639,8 +674,22 @@ document.addEventListener('keydown',e=>{
    if(e.altKey){moveSib(sel,d);break}
    const same=vis().filter(x=>x.d===els[sel].d),i=same.findIndex(x=>x.n.id===sel),t=same[i+d];t&&go(t.n.id);break}
  }});
+document.addEventListener('copy',e=>{
+ if(editing)return;const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+ const d=copyNodes();if(!d)return;clipNodes=d;
+ e.clipboardData.setData('text/plain',CLIP_TAG+JSON.stringify(d));e.preventDefault();
+ msg('已复制 '+countNodes(d.nodes)+' 个节点')});
+document.addEventListener('cut',e=>{
+ if(editing)return;const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+ const d=copyNodes();if(!d)return;clipNodes=d;
+ e.clipboardData.setData('text/plain',CLIP_TAG+JSON.stringify(d));e.preventDefault();
+ msg('已剪切 '+countNodes(d.nodes)+' 个节点');del(sel)});
 document.addEventListener('paste',e=>{if(editing)return;
- const f=pickImg(e.clipboardData);
+ const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+ const cd=e.clipboardData;
+ const nd_=parseClip(cd&&cd.getData('text/plain'));
+ if(nd_){e.preventDefault();pasteNodes(nd_);return}
+ const f=pickImg(cd);
  if(f){e.preventDefault();const id=sel;imgSrc(f).then(src=>{if(!src)return;const r=find(id);if(!r)return;
   push();r.n.text=(r.n.text?r.n.text+' ':'')+`![图片](${src})`;done();msg('已插入图片')});return}
  const t=e.clipboardData.getData('text');
@@ -651,13 +700,13 @@ $('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{loca
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
 $('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
 $('bMulti').onclick=()=>setMulti(!selMode);
-$('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopy').onclick=()=>copyText(toMd());
+$('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
  /* 键盘收起后 iOS 有时不更新 visualViewport 或停在中途值：没有可编辑元素聚焦时直接恢复默认布局 */
  const ae=document.activeElement,editingEl=ae&&(ae.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
