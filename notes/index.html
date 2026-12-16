@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>思维导图编辑器</title>
+<meta name="claude:search" content="一个仿 Markmap 样式的思维导图编辑器。直接在图上双击修改节点、增删子节点、拖拽调整层级、折叠展开、缩放平移，并可复制为 Markdown。类似 XMind、Markmap。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fafafa;--fg:#1f2328;--mut:#6b7280;--pn:#fff;--bd:#e5e7eb;--acc:#2563eb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181d;--fg:#e6e8eb;--mut:#9aa1ad;--pn:#20242b;--bd:#2f353f;--acc:#6ea8ff}}
+:root[data-theme="dark"]{--bg:#16181d;--fg:#e6e8eb;--mut:#9aa1ad;--pn:#20242b;--bd:#2f353f;--acc:#6ea8ff}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 10px;background:var(--pn);border-bottom:1px solid var(--bd);flex-wrap:nowrap;overflow-x:auto;flex:none;scrollbar-width:none}
+.bar::-webkit-scrollbar,.hint::-webkit-scrollbar{display:none}
+.bar button,.bar select,.bar #msg{flex:none}
+.bar button,.bar select{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;white-space:nowrap}
+.bar select{-webkit-appearance:none;appearance:none;background-image:none;padding-right:9px}
+.bar button:hover,.bar select:hover{border-color:var(--acc)}
+.bar button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.sp{width:1px;height:20px;background:var(--bd);flex:none;margin:0 2px}
+#msg{font-size:12px;color:var(--mut);margin-left:auto;white-space:nowrap}
+#cv{flex:1;position:relative;overflow:hidden;cursor:grab;touch-action:none}
+#cv.pan{cursor:grabbing}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#lk{position:absolute;left:0;top:0;overflow:visible}
+#lk path{fill:none;stroke-linecap:round}
+.node{position:absolute;white-space:nowrap;padding:3px 8px;font-size:15px;line-height:1.45;border-bottom:var(--bw,2px) solid var(--c);cursor:pointer;user-select:none;border-radius:4px 4px 0 0}
+.node.d0{font-size:20px;font-weight:700}
+.node.sel{background:color-mix(in srgb,var(--c) 15%,transparent);outline:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
+.node.drop{outline:2px dashed var(--c)}
+.node.ed{cursor:text;user-select:text}
+.t{outline:none;display:inline-block;min-width:1em}
+.t code{background:color-mix(in srgb,var(--fg) 12%,transparent);padding:0 4px;border-radius:3px;font-size:.92em}
+.t a{color:var(--acc)}
+.tog{position:absolute;right:-8px;bottom:calc(var(--bw)/2 - 8px);width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:2px solid var(--c);background:var(--bg);color:var(--c);font-size:10px;line-height:11px;text-align:center;padding:0;cursor:pointer}
+.add{display:none;position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;border:0;background:var(--c);color:#fff;font-size:16px;line-height:20px;padding:0;cursor:pointer;align-items:center;justify-content:center}
+.node.sel:not(.ed) .add{display:flex}
+.node.L .tog{right:auto;left:-8px}
+.node.L .add{left:auto;right:calc(100% + 10px)}
+.node.V .tog{right:auto;left:50%;margin-left:-8px;bottom:-8px}
+.node.V.U .tog{bottom:auto;top:-8px}
+.hint{flex:none;padding:6px 12px;font-size:12px;color:var(--mut);border-top:1px solid var(--bd);background:var(--pn);overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4px;background:var(--bg)}
+@media(max-width:640px){.bar{gap:5px;padding:6px}.bar button,.bar select{font-size:12px;padding:5px 8px}}
+@media(min-width:1400px){.bar{gap:8px;padding:10px 16px}.bar button,.bar select{font-size:14px;padding:7px 14px}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <select id="maps" title="切换导图"></select><button id="bNew" title="新建导图">新建</button><button id="bDelMap" title="删除当前导图">删除导图</button>
+  <span class="sp"></span>
+  <button id="bOpen">打开</button><button id="bSave">保存</button><input type="file" id="file" accept=".json,application/json" hidden>
+  <span class="sp"></span>
+  <button id="bFit">适应屏幕</button><button id="bIn">＋</button><button id="bOut">－</button>
+  <select id="lvl"><option value="">展开层级</option><option value="99">全部展开</option><option value="1">到第 1 层</option><option value="2">到第 2 层</option><option value="3">到第 3 层</option><option value="0">仅根节点</option></select>
+  <select id="lay" title="布局方向"><option value="r">布局：向右</option><option value="l">布局：向左</option><option value="b">布局：左右双向</option><option value="d">布局：向下</option><option value="u">布局：向上</option></select>
+  <span class="sp"></span>
+  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bDel">删除</button>
+  <span class="sp"></span>
+  <button id="bUndo">撤销</button><button id="bRedo">重做</button>
+  <span class="sp"></span>
+  <button id="bCopy">复制 Markdown</button>
+  <span id="msg"></span>
+</div>
+<div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
+<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　拖拽节点到另一节点上＝移动　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
+<script>
+const COL=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
+let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
+let root=null,sel=0,editing=null,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
+let maps=[],cur=0,autoFit=false;
+const KEY='mm-edit-v1';
+const $=id=>document.getElementById(id),cv=$('cv'),stage=$('stage'),nd=$('nd'),lk=$('lk');
+
+function sample(){return mk('思维导图',[
+ mk('怎么编辑',[mk('双击节点修改文字'),mk('选中后按 Tab 加子节点'),mk('按 Enter 加同级节点'),mk('拖拽节点到别的节点上可移动')]),
+ mk('样式',[mk('**加粗**、*斜体*、~~删除线~~'),mk('行内 `code`'),mk('[链接](https://example.com)'),mk('[x] 复选框')]),
+ mk('视图',[mk('滚轮缩放'),mk('拖动空白处平移'),mk('点击圆点折叠 / 展开')]),
+ mk('导入导出',[mk('复制 Markdown'),mk('粘贴 Markdown 直接导入')])]);}
+function load(){
+ let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ if(Array.isArray(d)&&d.length)maps=d.map(m=>m&&m.root?m:{name:'导图',root:m});
+ else if(d&&d.children)maps=[{name:'思维导图',root:d}];
+ else maps=[mkMap()];
+ cur=0;root=maps[cur].root;fixUid();sel=root.id;}
+function fixUid(){uid=0;maps.forEach((m,i)=>(function w(n){uid=Math.max(uid,n.id);n.children.forEach(w)})(i===cur?root:m.root));}
+function save(){maps[cur].root=root;try{localStorage.setItem(KEY,JSON.stringify(maps))}catch(e){}}
+function mkMap(name){return{name:name||'未命名导图',root:mk('新思维导图')}}
+function find(id,n=root,p=null){if(n.id===id)return{n,p,i:p?p.children.indexOf(n):0};for(const c of n.children){const r=find(id,c,n);if(r)return r}return null}
+const isDesc=(a,b)=>!!find(b,a);
+
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function rich(s){let h=esc(s);
+ h=h.replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ');
+ return h.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');}
+
+/* ---------- render & layout ---------- */
+function render(){
+ nd.innerHTML='';els={};
+ (function w(n,d,col){
+  const el=document.createElement('div');el.className='node d'+Math.min(d,3)+(n.id===sel?' sel':'');el.dataset.id=n.id;
+  const bw=d===0?4:Math.max(4-d,1);
+  el.style.setProperty('--c',col);el.style.setProperty('--bw',bw+'px');el.draggable=d>0;
+  el.innerHTML='<span class="t">'+rich(n.text)+'</span><button class="add" title="添加子节点">+</button>'+(n.children.length?'<button class="tog">'+(n.fold?n.children.length:'')+'</button>':'');
+  nd.appendChild(el);els[n.id]={el,n,d,col,bw};
+  if(!n.fold)n.children.forEach((c,i)=>w(c,d+1,d===0?COL[i%COL.length]:col));
+ })(root,0,'var(--fg)');
+ layout();}
+function layoutOld(){
+ const GX=58,GY=8,S={};
+ const kids=n=>n.fold?[]:n.children;
+ const size=n=>{const e=els[n.id].el;const k=kids(n).map(size);const own=e.offsetHeight;
+  S[n.id]=k.length?Math.max(own,k.reduce((a,b)=>a+b,0)+GY*(k.length-1)):own;return S[n.id]};
+ size(root);
+ let paths='';bb={x1:0,y1:1e9,x2:0,y2:-1e9};const P={};
+ (function place(n,x,cy){
+  const o=els[n.id],e=o.el,w=e.offsetWidth,h=e.offsetHeight,top=cy-h/2;
+  e.style.left=x+'px';e.style.top=top+'px';P[n.id]={x,w,b:top+h-o.bw/2};
+  bb.x2=Math.max(bb.x2,x+w+50);bb.y1=Math.min(bb.y1,top-6);bb.y2=Math.max(bb.y2,top+h+6);
+  const k=kids(n);let y=cy-S[n.id]/2;
+  k.forEach(c=>{place(c,x+w+GX,y+S[c.id]/2);y+=S[c.id]+GY});
+  k.forEach(c=>{const a=P[n.id],b=P[c.id],mx=(a.x+a.w+b.x)/2;
+   paths+=`<path d="M${a.x+a.w},${a.b} C${mx},${a.b} ${mx},${b.b} ${b.x},${b.b}" stroke="${els[c.id].col}" stroke-width="${els[c.id].bw}"/>`});
+ })(root,0,0);
+ lk.innerHTML=paths;}
+let mode='r',DIR={};
+function layout(){
+ const GX=58,GY=8,GV=46,vert=mode==='d'||mode==='u',g=vert?18:GY;
+ stage.style.transform='none';const sr=stage.getBoundingClientRect();
+ const S={},P={},D={},kids=n=>n.fold?[]:n.children,dim=n=>{const r=els[n.id].el.getBoundingClientRect();return [r.width,r.height]};
+ bb={x1:1e9,y1:1e9,x2:-1e9,y2:-1e9};
+ const ext=(a,b,c,d)=>{bb.x1=Math.min(bb.x1,a);bb.y1=Math.min(bb.y1,b);bb.x2=Math.max(bb.x2,c);bb.y2=Math.max(bb.y2,d)};
+ const size=n=>{const [w,h]=dim(n),k=kids(n).map(size),own=vert?w:h;return S[n.id]=k.length?Math.max(own,k.reduce((a,b)=>a+b,0)+g*(k.length-1)):own};
+ size(root);
+ const put=(n,x,y,dir)=>{const o=els[n.id],e=o.el,[w,h]=dim(n);e.style.left=x+'px';e.style.top=y+'px';
+  e.classList.toggle('L',dir<0);e.classList.toggle('V',vert);e.classList.toggle('U',mode==='u');
+  const r=e.getBoundingClientRect();const px=r.left-sr.left,py=r.top-sr.top;
+  P[n.id]={x:px,y:py,w:r.width,h:r.height,b:py+r.height-o.bw/2};D[n.id]=dir;ext(px-50,py-8,px+r.width+50,py+r.height+8)};
+ const stack=(list,dir,ax,cy)=>{const t=list.reduce((a,c)=>a+S[c.id],0)+g*(list.length-1);let y=cy-t/2;list.forEach(c=>{placeH(c,ax,y+S[c.id]/2,dir);y+=S[c.id]+g})};
+ const placeH=(n,ax,cy,dir)=>{const [w,h]=dim(n),x=dir>0?ax:ax-w;put(n,x,cy-h/2,dir);const k=kids(n);
+  if(n===root&&mode==='b'){const m=Math.ceil(k.length/2);stack(k.slice(0,m),1,x+w+GX,cy);stack(k.slice(m),-1,x-GX,cy)}
+  else if(k.length)stack(k,dir,dir>0?x+w+GX:x-GX,cy)};
+ const RH=[];(function m(n,d){RH[d]=Math.max(RH[d]||0,dim(n)[1]);kids(n).forEach(c=>m(c,d+1))})(root,0);
+ const Y=[0];RH.forEach((h,d)=>Y[d+1]=Y[d]+h+GV);
+ const placeV=(n,cx,d)=>{const [w]=dim(n),k=kids(n);put(n,cx-w/2,mode==='d'?Y[d]:-(Y[d]+RH[d]),1);
+  let x=cx-(k.reduce((a,c)=>a+S[c.id],0)+g*(k.length-1))/2;k.forEach(c=>{placeV(c,x+S[c.id]/2,d+1);x+=S[c.id]+g})};
+ if(vert)placeV(root,0,0);else if(mode==='b')placeH(root,-dim(root)[0]/2,0,1);else placeH(root,0,0,mode==='l'?-1:1);
+ let paths='';
+ (function w(n){kids(n).forEach(c=>{const a=P[n.id],b=P[c.id];let d;
+  if(vert){const ax=a.x+a.w/2,bx=b.x+b.w/2,ay=mode==='d'?a.y+a.h:a.y,by=mode==='d'?b.y:b.y+b.h,my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
+  else{const dr=D[c.id],ax=dr>0?a.x+a.w:a.x,bx=dr>0?b.x:b.x+b.w,mx=(ax+bx)/2;d=`M${ax},${a.b} C${mx},${a.b} ${mx},${b.b} ${bx},${b.b}`}
+  paths+=`<path d="${d}" stroke="${els[c.id].col}" stroke-width="${els[c.id].bw}"/>`;w(c)})})(root);
+ lk.innerHTML=paths;DIR=D;apply();}
+function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1;let ac;
+ if(vert2()){ac=k==='ArrowLeft'?'prev':k==='ArrowRight'?'next':((k==='ArrowUp')===(mode==='d')?'parent':'child')}
+ else if(k==='ArrowUp')ac='prev';else if(k==='ArrowDown')ac='next';
+ else ac=((k==='ArrowRight')===(dir>0))?'child':'parent';
+ if(ac==='prev'||ac==='next'){const d=ac==='prev'?-1:1;if(e.altKey){moveSib(sel,d);return}
+  const same=vis().filter(x=>x.d===els[sel].d),i=same.findIndex(x=>x.n.id===sel);same[i+d]&&select(same[i+d].n.id)}
+ else if(ac==='parent'){if(r.p)select(r.p.id)}
+ else{if(n.fold)toggle(sel);else{const t=(n===root&&mode==='b'&&k==='ArrowLeft')?n.children[Math.ceil(n.children.length/2)]:n.children[0];t&&select(t.id)}}}
+const vert2=()=>mode==='d'||mode==='u';
+function apply(){stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
+function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-bb.y1;
+ const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
+ view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
+function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';if(on)fit()}
+function zoomAt(px,py,f){const nk=Math.min(4,Math.max(.2,view.k*f));f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;apply();}
+function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').textContent='',1800)}
+
+/* ---------- map management & local file ---------- */
+function refreshMaps(){const s=$('maps');s.innerHTML=maps.map((m,i)=>`<option value="${i}">${esc(m.name||'导图 '+(i+1))}</option>`).join('');s.value=cur}
+function switchMap(i){i=+i;if(!maps[i]||i===cur)return;save();cur=i;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
+function newMap(){save();maps.push(mkMap('新导图 '+(maps.length+1)));cur=maps.length-1;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
+function delMap(){if(maps.length<2)return msg('至少保留一张导图');if(!confirm('删除当前导图？不可撤销'))return;
+ maps.splice(cur,1);cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
+function saveFile(){save();const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(maps,null,2)],{type:'application/json'}));
+ a.download='思维导图-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg('已保存导图到本地')}
+function openFile(f){const r=new FileReader();r.onload=()=>{try{
+ const d=JSON.parse(r.result);const list=Array.isArray(d)?d:([d]);
+ const ok=list.map(m=>m&&m.root&&Array.isArray(m.root.children)?{name:m.name||'导入导图',root:m.root}
+  :(m&&Array.isArray(m.children)?{name:'导入导图',root:m}:null)).filter(Boolean);
+ if(!ok.length)throw 0;
+ save();maps=ok;cur=0;root=maps[0].root;
+ fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();msg('已打开本地导图');
+ }catch(e){msg('文件格式无效')}};r.readAsText(f)}
+
+/* ---------- history & mutations ---------- */
+const snap=()=>JSON.stringify(root);
+function push(){hist.push(snap());if(hist.length>100)hist.shift();fut=[]}
+function restore(s){root=JSON.parse(s);fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
+function undo(){if(!hist.length)return;fut.push(snap());restore(hist.pop())}
+function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
+function done(){render();save();if(autoFit)fit()}
+function addChild(id){const r=find(id);push();r.n.fold=false;const c=mk('新节点');r.n.children.push(c);sel=c.id;done();edit(c.id,true)}
+function addSib(id){const r=find(id);if(!r.p)return addChild(id);push();const c=mk('新节点');r.p.children.splice(r.i+1,0,c);sel=c.id;done();edit(c.id,true)}
+function del(id){const r=find(id);if(!r.p)return;push();r.p.children.splice(r.i,1);sel=(r.p.children[r.i]||r.p.children[r.i-1]||r.p).id;done()}
+function toggle(id){const r=find(id);if(!r.n.children.length)return;push();r.n.fold=!r.n.fold;done()}
+function moveTo(id,tid){if(id===tid)return;const a=find(id),b=find(tid);if(!a||!b||!a.p||isDesc(a.n,tid))return;
+ push();a.p.children.splice(a.i,1);b.n.fold=false;b.n.children.push(a.n);sel=id;done()}
+function moveSib(id,d){const r=find(id);if(!r.p)return;const j=r.i+d;if(j<0||j>=r.p.children.length)return;push();
+ const a=r.p.children;[a[r.i],a[j]]=[a[j],a[r.i]];done()}
+function setLevel(L){push();(function w(n,d){n.fold=n.children.length>0&&d>=L;n.children.forEach(c=>w(c,d+1))})(root,0);done();fit()}
+function select(id){sel=id;document.querySelectorAll('.node.sel').forEach(e=>e.classList.remove('sel'));els[id]&&els[id].el.classList.add('sel')}
+
+/* ---------- inline editing ---------- */
+function edit(id,isNew){
+ if(editing)finish(true);const o=els[id];if(!o)return;
+ const t=o.el.querySelector('.t');editing={id,isNew,old:o.n.text};
+ o.el.classList.add('ed');o.el.draggable=false;t.textContent=o.n.text;t.contentEditable='true';t.focus();
+ const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg);
+ t.onkeydown=e=>{e.stopPropagation();
+  if(e.key==='Enter'){e.preventDefault();finish(true,'sib')}
+  else if(e.key==='Escape'){e.preventDefault();finish(false)}
+  else if(e.key==='Tab'){e.preventDefault();finish(true,'child')}};
+ t.oninput=()=>layout();t.onblur=()=>finish(true);
+ t.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text').replace(/\s*\n\s*/g,' '))};
+ layout();}
+function finish(save_,then){
+ if(!editing)return;const {id,isNew,old}=editing;editing=null;
+ const o=els[id],t=o&&o.el.querySelector('.t');const txt=t?t.textContent.replace(/\s+/g,' ').trim():old;
+ const r=find(id);if(!r){return}
+ if(isNew&&(!save_||!txt)){hist.pop();r.p&&r.p.children.splice(r.i,1);sel=r.p?r.p.id:root.id;done();return}
+ if(save_&&txt&&txt!==old){if(!isNew)push();r.n.text=txt}
+ done();if(then==='sib')addSib(id);else if(then==='child')addChild(id);}
+
+/* ---------- markdown in/out ---------- */
+function toMd(){let s='';(function w(n,d){
+  s+=d===0?'# '+n.text+'\n\n':d===1?'## '+n.text+'\n':'  '.repeat(d-2)+'- '+n.text+'\n';
+  n.children.forEach(c=>w(c,d+1))})(root,0);return s.trim()+'\n'}
+function fromMd(txt){
+ const v=mk('');const st=[{k:-1000,n:v}];
+ txt.split('\n').forEach(l=>{let m,k,t;
+  if(m=l.match(/^(#{1,6})\s+(.*)$/)){k=m[1].length-100;t=m[2]}
+  else if(m=l.match(/^(\s*)[-*+]\s+(.*)$/)){k=m[1].replace(/\t/g,'  ').length;t=m[2]}
+  else return;
+  t=t.trim();if(!t)return;const n=mk(t);
+  while(st[st.length-1].k>=k)st.pop();st[st.length-1].n.children.push(n);st.push({k,n})});
+ if(!v.children.length)return null;
+ if(v.children.length===1)return v.children[0];v.text='根节点';return v}
+function copyText(s){
+ const fb=()=>{const a=document.createElement('textarea');a.value=s;document.body.appendChild(a);a.select();try{document.execCommand('copy');msg('已复制 Markdown')}catch(e){msg('复制失败')}a.remove()};
+ try{navigator.clipboard.writeText(s).then(()=>msg('已复制 Markdown'),fb)}catch(e){fb()}}
+
+/* ---------- interaction ---------- */
+const nid=e=>{const el=e.target.closest('.node');return el?+el.dataset.id:0};
+nd.addEventListener('click',e=>{const id=nid(e);if(!id||editing)return;
+ if(e.target.closest('.tog')){toggle(id);return}
+ if(e.target.closest('.add')){addChild(id);return}
+ if(e.target.closest('a'))return;select(id)});
+nd.addEventListener('dblclick',e=>{const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
+let dragId=0;
+nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing){e.preventDefault();return}dragId=id;e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
+nd.addEventListener('dragover',e=>{const id=nid(e);if(!dragId||!id)return;if(id===dragId||isDesc(find(dragId).n,id))return;e.preventDefault();
+ document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));els[id].el.classList.add('drop')});
+nd.addEventListener('dragleave',e=>{const el=e.target.closest('.node');el&&el.classList.remove('drop')});
+nd.addEventListener('drop',e=>{e.preventDefault();const id=nid(e);document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));if(dragId&&id)moveTo(dragId,id);dragId=0});
+nd.addEventListener('dragend',()=>{dragId=0;document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))});
+
+let pan=null;
+cv.addEventListener('pointerdown',e=>{if(e.target.closest('.node'))return;if(editing)finish(true);
+ pan={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.setPointerCapture(e.pointerId);cv.classList.add('pan')});
+cv.addEventListener('pointermove',e=>{if(!pan)return;view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
+cv.addEventListener('pointerup',()=>{pan=null;cv.classList.remove('pan')});
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)))},{passive:false});
+
+function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(root,0);return a}
+document.addEventListener('keydown',e=>{
+ if(editing)return;const mod=e.ctrlKey||e.metaKey;
+ if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+ if(mod&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return}
+ const r=find(sel);if(!r||mod)return;
+ const go=id=>{select(id)};
+ if(e.key.startsWith('Arrow')){e.preventDefault();navKey(e,r);return}
+ switch(e.key){
+  case 'Tab':e.preventDefault();addChild(sel);break;
+  case 'Enter':e.preventDefault();addSib(sel);break;
+  case 'F2':e.preventDefault();edit(sel);break;
+  case 'Delete':case 'Backspace':e.preventDefault();del(sel);break;
+  case ' ':e.preventDefault();toggle(sel);break;
+  case 'ArrowLeft':e.preventDefault();r.p&&go(r.p.id);break;
+  case 'ArrowRight':e.preventDefault();if(r.n.fold)toggle(sel);else if(r.n.children[0])go(r.n.children[0].id);break;
+  case 'ArrowUp':case 'ArrowDown':{e.preventDefault();const d=e.key==='ArrowUp'?-1:1;
+   if(e.altKey){moveSib(sel,d);break}
+   const same=vis().filter(x=>x.d===els[sel].d),i=same.findIndex(x=>x.n.id===sel),t=same[i+d];t&&go(t.n.id);break}
+ }});
+document.addEventListener('paste',e=>{if(editing)return;const t=e.clipboardData.getData('text');
+ if(!/^\s*(#|[-*+]\s)/m.test(t))return;const n=fromMd(t);if(!n)return;e.preventDefault();push();root=n;fixUid();sel=root.id;done();fit();msg('已导入 Markdown')});
+
+$('bFit').onclick=()=>setFit(!autoFit);
+$('bIn').onclick=()=>{const r=cv.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1.25)};
+$('bOut').onclick=()=>{const r=cv.getBoundingClientRect();zoomAt(r.width/2,r.height/2,.8)};
+$('lvl').onchange=e=>{if(e.target.value!=='')setLevel(+e.target.value);e.target.value=''};
+$('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
+$('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
+$('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopy').onclick=()=>copyText(toMd());
+$('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
+$('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
+['bChild','bSib','bEdit','bDel','bUndo','bRedo','bNew','bDelMap','bSave','bOpen'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+addEventListener('resize',()=>{if(autoFit)fit()});
+try{mode=localStorage.getItem(KEY+'-m')||'r'}catch(e){}
+$('lay').value=mode;
+$('lay').onchange=e=>{mode=e.target.value;try{localStorage.setItem(KEY+'-m',mode)}catch(x){}layout();fit()};
+load();refreshMaps();render();fit();
+</script>
+</body>
+</html>
