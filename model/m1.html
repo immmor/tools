@@ -63,6 +63,7 @@ nav a:hover{background:var(--pink);color:#fff}
 .portrait{width:100%;overflow:hidden;position:relative;background:linear-gradient(160deg,var(--c1),var(--c2))}
 .portrait svg{width:100%;height:100%;display:block}
 .portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.portrait .play{position:absolute;right:8px;top:8px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em}
 
 /* 名册 */
 .sec-head{display:grid;grid-template-columns:repeat(12,1fr);gap:24px;align-items:end;border-top:2px solid var(--ink);padding-top:18px;margin-bottom:28px}
@@ -76,7 +77,7 @@ nav a:hover{background:var(--pink);color:#fff}
 .card:hover{transform:translateY(-6px)}
 .card .portrait{aspect-ratio:3/4;border-radius:14px}
 .card .info{display:flex;justify-content:space-between;align-items:baseline;padding:14px 6px 6px;gap:8px}
-.card h3{margin:0;font-size:19px;letter-spacing:-.01em}
+.card h3{margin:0;font-size:19px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14ch}
 .card .tag{font-size:13px;color:var(--pink);font-weight:700}
 .card .sub{padding:0 6px 8px;color:var(--mute);font-size:13px}
 .card[hidden]{display:none}
@@ -86,6 +87,19 @@ dialog{border:0;padding:0;background:transparent;max-width:min(880px,94vw);width
 dialog::backdrop{background:rgba(255,120,170,.28);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .modal{display:grid;grid-template-columns:5fr 6fr;gap:24px;border-radius:30px;padding:16px;margin:auto}
 .modal .portrait{aspect-ratio:3/4;border-radius:20px}
+.modal .gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start;max-height:66vh;overflow:auto;border-radius:20px}
+.modal .gallery button{position:relative;padding:0;border:0;width:100%;border-radius:10px;overflow:hidden;background:var(--glass);cursor:zoom-in}
+.modal .gallery button:hover{outline:2px solid var(--pink);outline-offset:2px}
+.modal .gallery img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+.modal .gallery video{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#000;pointer-events:none}
+.modal .gallery .vbadge{position:absolute;right:6px;bottom:6px;padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;line-height:1.5}
+
+/* 放大预览层 */
+.lightbox{position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;padding:clamp(12px,4vw,48px);background:rgba(12,6,10,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.lightbox.show{display:flex}
+.lightbox img,.lightbox video{max-width:94vw;max-height:86vh;border-radius:14px;display:block;background:#000;box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+.lightbox .lb-close{position:fixed;top:20px;right:20px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.modal .desc{white-space:pre-wrap;max-height:32vh;overflow:auto;font-size:14px}
 .modal .body{padding:14px 10px 10px 0;display:flex;flex-direction:column}
 .modal h3{margin:0 0 4px;font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;line-height:1.1}
 .modal .cat{color:var(--pink);font-weight:700;margin-bottom:18px}
@@ -148,19 +162,14 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding
   <main id="top">
     <section class="hero">
       <h1>2026<span>模特集</span></h1>
-      <p class="meta">六位签约模特，覆盖时装、商业与街拍。点击任意卡片查看身高、城市与合作类型。</p>
+      <p class="meta" id="heroMeta">正在加载相册数据…</p>
       <article class="feature glass" id="feature" aria-label="本季主推"></article>
     </section>
 
     <section id="roster">
       <div class="sec-head">
         <h2>签约模特</h2>
-        <div class="filters" role="group" aria-label="按类型筛选">
-          <button aria-pressed="true" data-f="all">全部</button>
-          <button aria-pressed="false" data-f="时装">时装</button>
-          <button aria-pressed="false" data-f="商业">商业</button>
-          <button aria-pressed="false" data-f="街拍">街拍</button>
-        </div>
+        <div class="filters" id="filters" role="group" aria-label="按相册筛选"></div>
       </div>
       <div class="grid" id="grid"></div>
     </section>
@@ -174,7 +183,7 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding
     </section>
   </main>
 
-  <footer><span>© 2026 模特作品集</span><span>图片位为占位，可替换为真实照片</span></footer>
+  <footer><span>© 2026 模特作品集</span><span>图片与资料来自相册数据</span></footer>
 </div>
 
 <dialog id="dlg" aria-label="模特详情">
@@ -182,55 +191,145 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding
     <div class="modal glass" id="modal"></div>
     <button class="close" id="close" aria-label="关闭">×</button>
   </div>
+  <div class="lightbox" id="lightbox" aria-label="放大预览">
+    <button class="lb-close" id="lbClose" aria-label="关闭">×</button>
+    <div id="lbInner"></div>
+  </div>
 </dialog>
 
 <script>
-// 把 img 字段改成真实图片地址（需用 data: 图片或你自己的图床）即可替换占位图
-var models=[
-  {n:"林夕",en:"Lin Xi",c:"时装",city:"上海",h:"176 cm",s:"34 / 24 / 35",e:"4 年",a:"秀场与杂志大片，擅长冷调、克制的镜头表达。",c1:"#ff9cc4",c2:"#ff3d85",img:""},
-  {n:"苏芮",en:"Su Rui",c:"商业",city:"北京",h:"170 cm",s:"33 / 24 / 35",e:"3 年",a:"美妆与生活方式广告，表情自然，上镜亲和。",c1:"#ffd1e3",c2:"#ff7aae",img:""},
-  {n:"陈薇",en:"Chen Wei",c:"街拍",city:"成都",h:"172 cm",s:"34 / 25 / 36",e:"2 年",a:"街头与潮流品牌，动作感强，适合动态拍摄。",c1:"#ffb3d1",c2:"#e0307a",img:""},
-  {n:"许安",en:"Xu An",c:"时装",city:"深圳",h:"178 cm",s:"33 / 23 / 34",e:"5 年",a:"高级定制与品牌 Lookbook，线条利落，镜头感成熟。",c1:"#ff8fbd",c2:"#c2185b",img:""},
-  {n:"周一诺",en:"Zhou Yinuo",c:"商业",city:"杭州",h:"168 cm",s:"32 / 24 / 34",e:"3 年",a:"电商与服饰品牌拍摄，效率高，风格百搭。",c1:"#ffe0ed",c2:"#ff6aa3",img:""},
-  {n:"江澜",en:"Jiang Lan",c:"街拍",city:"广州",h:"174 cm",s:"34 / 24 / 35",e:"2 年",a:"潮流与运动品牌，擅长自然光与外景。",c1:"#ffa6cb",c2:"#ff4f90",img:""}
-];
+// 数据来源：同目录抓取好的相册 JSON，按 ProductId 去重合并
+var SOURCES=['tul.json','tus.json'];
+var ITEMS=[];
+var ALBUMS=[];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmtDate(s){var d=new Date(s);if(isNaN(d))return '';return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')}
+function picsOf(m){return m.Pics||[]}
+function vidsOf(m){return m.Videos||[]}
+
 function art(m){
-  var inner=m.img?'<img src="'+m.img+'" alt="'+m.n+'">':
-  '<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="150" cy="140" r="52" fill="rgba(255,255,255,.55)"/><path d="M40 400c0-90 50-130 110-130s110 40 110 130z" fill="rgba(255,255,255,.4)"/><circle cx="235" cy="70" r="26" fill="rgba(255,255,255,.25)"/></svg>';
-  return '<div class="portrait" style="--c1:'+m.c1+';--c2:'+m.c2+'" role="img" aria-label="'+m.n+' 的照片占位">'+inner+'</div>';
+  var img=picsOf(m)[0]||'',vids=vidsOf(m).length;
+  return '<div class="portrait" style="--c1:#ffd1e3;--c2:#ff3d85" role="img" aria-label="'+esc(m.Title)+'">'+
+  (img?'<img loading="lazy" src="'+esc(img)+'" alt="'+esc(m.Title)+'">':'')+
+  (vids?'<span class="play">▶ '+vids+'</span>':'')+'</div>';
 }
+
+async function loadItems(){
+  var seen={},all=[];
+  for(var i=0;i<SOURCES.length;i++){
+    try{
+      var res=await fetch(SOURCES[i],{cache:'no-cache'});
+      if(!res.ok)throw new Error(res.status);
+      var json=await res.json();
+      (json.Data||[]).forEach(function(it){
+        if(seen[it.ProductId])return;
+        seen[it.ProductId]=1;all.push(it);
+      });
+    }catch(err){
+      console.warn('加载失败:',SOURCES[i],err);
+    }
+  }
+  return all.sort(function(a,b){return new Date(b.CreatedAt)-new Date(a.CreatedAt)});
+}
+
 var grid=document.getElementById('grid');
-models.forEach(function(m,i){
-  var b=document.createElement('button');
-  b.className='card glass';b.dataset.c=m.c;b.dataset.i=i;
-  b.innerHTML=art(m)+'<div class="info"><h3>'+m.n+'</h3><span class="tag">'+m.c+'</span></div><div class="sub">'+m.city+'・'+m.h+'</div>';
-  grid.appendChild(b);
-});
-var f=models[0];
-document.getElementById('feature').innerHTML=art(f)+'<div class="cap"><div><strong>'+f.n+'</strong><br><small>'+f.en+'</small></div><small>本季主推・'+f.c+'</small></div>';
+var filters=document.getElementById('filters');
+var heroMeta=document.getElementById('heroMeta');
+
+function buildFilters(){
+  var counts={};
+  ITEMS.forEach(function(m){counts[m.AlbumId]=(counts[m.AlbumId]||0)+1});
+  ALBUMS=Object.keys(counts);
+  var html='<button aria-pressed="true" data-f="all">全部 '+ITEMS.length+'</button>';
+  ALBUMS.forEach(function(a,i){
+    html+='<button aria-pressed="false" data-f="'+a+'">相册 '+(i+1)+' · '+counts[a]+'</button>';
+  });
+  filters.innerHTML=html;
+}
+
+function renderGrid(){
+  var frag=document.createDocumentFragment();
+  ITEMS.forEach(function(m,i){
+    var b=document.createElement('button');
+    b.className='card glass';b.dataset.a=m.AlbumId;b.dataset.i=i;
+    b.innerHTML=art(m)+'<div class="info"><h3>'+esc(m.Title||'未命名')+'</h3><span class="tag">'+picsOf(m).length+' 图'+
+    (vidsOf(m).length?' · '+vidsOf(m).length+' 视频':'')+'</span></div>'+
+    '<div class="sub">'+fmtDate(m.CreatedAt)+'</div>';
+    frag.appendChild(b);
+  });
+  grid.innerHTML='';grid.appendChild(frag);
+}
+
+function renderFeature(){
+  var f=ITEMS[0];if(!f)return;
+  document.getElementById('feature').innerHTML=art(f)+'<div class="cap"><div><strong>'+esc(f.Title||'未命名')+
+  '</strong><br><small>'+fmtDate(f.CreatedAt)+'</small></div><small>最新收录 · '+picsOf(f).length+' 张</small></div>';
+}
 
 // 筛选
-document.querySelectorAll('.filters button').forEach(function(btn){
-  btn.addEventListener('click',function(){
-    document.querySelectorAll('.filters button').forEach(function(x){x.setAttribute('aria-pressed',x===btn)});
-    var k=btn.dataset.f;
-    grid.querySelectorAll('.card').forEach(function(c){c.hidden=!(k==='all'||c.dataset.c===k)});
-  });
+filters.addEventListener('click',function(e){
+  var btn=e.target.closest('button');if(!btn)return;
+  filters.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===btn)});
+  var k=btn.dataset.f;
+  grid.querySelectorAll('.card').forEach(function(c){c.hidden=!(k==='all'||c.dataset.a===k)});
 });
 
 // 详情
 var dlg=document.getElementById('dlg'),modal=document.getElementById('modal');
 function open(i){
-  var m=models[i];
-  modal.innerHTML=art(m)+'<div class="body"><h3>'+m.n+'</h3><div class="cat">'+m.en+'・'+m.c+'</div><p>'+m.a+'</p>'+
-  '<dl class="specs"><div><dt>城市</dt><dd>'+m.city+'</dd></div><div><dt>身高</dt><dd>'+m.h+'</dd></div><div><dt>三围</dt><dd>'+m.s+'</dd></div><div><dt>从业</dt><dd>'+m.e+'</dd></div></dl>'+
-  '<a class="btn" href="mailto:hello@example.com?subject=预约 '+m.n+'">预约档期</a></div>';
+  var m=ITEMS[i];if(!m)return;
+  var pics=picsOf(m),vids=vidsOf(m);
+  var gallery=pics.map(function(src){
+    return '<button type="button" data-type="img" data-src="'+esc(src)+'"><img loading="lazy" src="'+esc(src)+'" alt="'+esc(m.Title)+'"></button>';
+  }).join('')+vids.map(function(src){
+    return '<button type="button" data-type="video" data-src="'+esc(src)+'"><video muted preload="metadata" src="'+esc(src)+'"></video><span class="vbadge">▶ 播放</span></button>';
+  }).join('');
+  modal.innerHTML='<div class="gallery">'+gallery+'</div>'+
+  '<div class="body"><h3>'+esc(m.Title||'未命名')+'</h3>'+
+  '<div class="cat">'+pics.length+' 图'+(vids.length?' · '+vids.length+' 视频':'')+' · '+fmtDate(m.CreatedAt)+'</div>'+
+  (m.Desc?'<p class="desc">'+esc(m.Desc)+'</p>':'')+'</div>';
   if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
 }
 grid.addEventListener('click',function(e){var c=e.target.closest('.card');if(c)open(+c.dataset.i)});
 document.getElementById('feature').addEventListener('click',function(){open(0)});
 document.getElementById('close').addEventListener('click',function(){dlg.close()});
 dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close()});
+
+// 放大预览：图片放大查看，视频放大并自动播放，不跳转外链
+var lb=document.getElementById('lightbox'),lbInner=document.getElementById('lbInner');
+function openViewer(type,src){
+  lbInner.innerHTML=type==='video'
+    ? '<video src="'+esc(src)+'" controls autoplay playsinline></video>'
+    : '<img src="'+esc(src)+'" alt="">';
+  lb.classList.add('show');
+}
+function closeViewer(){
+  lb.classList.remove('show');
+  lbInner.innerHTML='';
+}
+modal.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-src]');if(!b)return;
+  openViewer(b.dataset.type,b.dataset.src);
+});
+document.getElementById('lbClose').addEventListener('click',closeViewer);
+lb.addEventListener('click',function(e){if(e.target===lb)closeViewer()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeViewer()});
+dlg.addEventListener('close',closeViewer);
+
+// 初始化
+loadItems().then(function(list){
+  ITEMS=list;
+  if(!ITEMS.length){
+    heroMeta.textContent='数据加载失败';
+    grid.innerHTML='<p style="grid-column:1/-1;color:var(--mute)">请在该目录启动本地服务后访问：python3 -m http.server 8000</p>';
+    return;
+  }
+  var total=ITEMS.reduce(function(n,m){return n+picsOf(m).length},0);
+  var totalV=ITEMS.reduce(function(n,m){return n+vidsOf(m).length},0);
+  heroMeta.textContent='共 '+ITEMS.length+' 个条目、'+total+' 张照片、'+totalV+' 个视频。点击任意卡片查看全部素材与简介。';
+  buildFilters();renderGrid();renderFeature();
+});
 </script>
 </body>
 </html>
