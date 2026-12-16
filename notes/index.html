@@ -20,6 +20,8 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .bar button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
 .bar button.syncing{background:#f59e0b;border-color:#f59e0b;color:#fff}
 .bar button.synced{background:#16a34a;border-color:#16a34a;color:#fff}
+.bar button#bLogout{background:#dc2626;border-color:#dc2626;color:#fff}
+.bar button#bLogout:hover{background:#b91c1c;border-color:#b91c1c}
 .sp{width:1px;height:20px;background:var(--bd);flex:none;margin:0 2px}
 #msg{font-size:12px;color:var(--mut);margin-left:auto;white-space:nowrap}
 #cv{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}
@@ -92,11 +94,16 @@ function load(){
  if(Array.isArray(d)&&d.length)maps=d.map(m=>m&&m.root?m:{name:'导图',root:m});
  else if(d&&d.children)maps=[{name:'思维导图',root:d}];
  else maps=[mkMap()];
+ maps.forEach(midKey);
  cur=0;try{cur=+localStorage.getItem(KEY+'-cur')||0}catch(e){}if(!maps[cur])cur=0;root=maps[cur].root;fixUid();sel=root.id;}
 function fixUid(){uid=0;maps.forEach((m,i)=>(function w(n){uid=Math.max(uid,n.id);n.children.forEach(w)})(i===cur?root:m.root));}
 function save(){maps[cur].root=root;refreshMaps();try{localStorage.setItem(KEY,JSON.stringify(maps));localStorage.setItem(KEY+'-cur',cur)}catch(e){}if(!syncing){dirty=true;try{localStorage.setItem(KEY+'-dirty','1')}catch(e){}}}
 function markSynced(){dirty=false;try{localStorage.removeItem(KEY+'-dirty')}catch(e){}}
-function mkMap(name){return{name:name||'未命名导图',root:mk('新思维导图')}}
+function mkMap(name){return{mid:gid(),name:name||'未命名导图',root:mk('新思维导图')}}
+const normRoot=n=>[n.text,(n.children||[]).map(normRoot)];
+function hstr(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),0x01000193);return(h>>>0).toString(36)}
+const gid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const midKey=m=>m.mid||(m.mid='h'+hstr(JSON.stringify(normRoot(m.root))));
 async function api(path,opt={}){
  const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opt.headers||{})}});
  const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.message||d.msg||'请求失败');return d}
@@ -106,15 +113,16 @@ function syncBtn(state){
  if(state===2)syncTimer2=setTimeout(()=>syncBtn(0),3000)}
 async function login(){
  const u=prompt('账号（邮箱）');if(!u)return;const p=prompt('密码');if(p===null)return;
+ syncBtn(1);
  try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({username:u.trim(),password:p})});
-  token=d.p_token;account=u.trim();try{localStorage.setItem(TOKEN_KEY,token);localStorage.setItem(USER_KEY,account)}catch(e){}authUI();msg('登录成功');await pullMaps()}
- catch(e){msg(e.message||'登录失败')}}
+  token=d.p_token;account=u.trim();try{localStorage.setItem(TOKEN_KEY,token);localStorage.setItem(USER_KEY,account)}catch(e){}authUI();syncBtn(2);msg('登录成功');await pullMaps()}
+ catch(e){syncBtn(0);msg(e.message||'登录失败')}}
 function validMaps(a){return Array.isArray(a)&&a.length&&a.every(m=>m&&Array.isArray(m.root?.children))}
 async function pullMaps(){
  if(!token)return;syncBtn(1);try{const d=await api('/api/mindmaps');
   const cloud=validMaps(d.maps)?d.maps:[];
   const seen=new Set(),merged=[];
-  maps.concat(cloud).forEach(m=>{const k=m.id||m.root.id+'|'+m.root.text;if(!seen.has(k)){seen.add(k);merged.push(m)}});
+  maps.concat(cloud).forEach(m=>{const k=midKey(m);if(!seen.has(k)){seen.add(k);merged.push(m)}});
   maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];
   syncing=true;done();syncing=false;fit();
   if(JSON.stringify(merged)!==JSON.stringify(cloud)){msg('已同步');await cloudPush()}else{markSynced();syncBtn(2)}
