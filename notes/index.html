@@ -94,7 +94,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <select id="lvl"><option value="">展开层级</option><option value="99">全部展开</option><option value="1">到第 1 层</option><option value="2">到第 2 层</option><option value="3">到第 3 层</option><option value="0">仅根节点</option></select>
   <select id="lay" title="布局方向"><option value="r">布局：向右</option><option value="l">布局：向左</option><option value="b">布局：左右双向</option><option value="d">布局：向下</option><option value="u">布局：向上</option></select>
   <span class="sp"></span>
-  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bDel">删除</button><button id="bMulti" title="多选多个节点，可一起拖动">多选</button>
+  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bSplit" title="把节点里的多行文字按行拆成多个节点">拆分</button><button id="bDel">删除</button><button id="bMulti" title="多选多个节点，可一起拖动">多选</button>
   <span class="sp"></span>
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <span class="sp"></span>
@@ -362,6 +362,14 @@ function done(){render();save();if(autoFit)fit()}
 const openNode=n=>{n.fold=false;if(n===root&&mode==='b'){n.lf=false;n.rf=false}};
 function addChild(id){const r=find(id);push();openNode(r.n);const c=mk('新节点');r.n.children.push(c);sel=c.id;done();edit(c.id,true)}
 function addSib(id){const r=find(id);if(!r.p)return addChild(id);push();openNode(r.p);const c=mk('新节点');r.p.children.splice(r.i+1,0,c);sel=c.id;done();edit(c.id,true)}
+function splitNode(id){
+ const r=find(id);if(!r)return;
+ const lines=r.n.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ if(lines.length<2)return msg('该节点只有一行，无需拆分');
+ push();r.n.text=lines[0];
+ const made=lines.slice(1).map(t=>mk(t));
+ if(r.n===root)r.n.children.unshift(...made);else r.p.children.splice(r.i+1,0,...made);
+ const ids=[r.n.id,...made.map(n=>n.id)];sel=ids[0];sels=new Set(ids);done();msg('已拆分成 '+lines.length+' 个节点')}
 function del(id){
  const base=sels.size>1?[...sels]:[id];
  const set=new Set(base.filter(x=>x!==root.id&&find(x)));
@@ -698,7 +706,7 @@ document.addEventListener('paste',e=>{if(editing)return;
 $('bFit').onclick=()=>setFit(!autoFit);
 $('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{localStorage.setItem(KEY+'-lvl',e.target.value)}catch(x){}}else try{localStorage.removeItem(KEY+'-lvl')}catch(x){}};
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
-$('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
+$('bEdit').onclick=()=>edit(sel);$('bSplit').onclick=()=>splitNode(sel);$('bDel').onclick=()=>del(sel);
 $('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
@@ -706,7 +714,7 @@ $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bSplit','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
  /* 键盘收起后 iOS 有时不更新 visualViewport 或停在中途值：没有可编辑元素聚焦时直接恢复默认布局 */
  const ae=document.activeElement,editingEl=ae&&(ae.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
