@@ -29,10 +29,12 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 #stage{position:absolute;left:0;top:0;transform-origin:0 0}
 #lk{position:absolute;left:0;top:0;overflow:visible}
 #lk path{fill:none;stroke-linecap:round}
+#lk path.lnk.on{stroke-width:2.5;opacity:1}
 .node{position:absolute;white-space:nowrap;padding:3px 8px;font-size:15px;line-height:1.3;border:1px solid var(--c);border-radius:6px;cursor:pointer;user-select:none;box-sizing:border-box}
 .node.d0{font-size:20px;font-weight:700}
 .node.sel{background:color-mix(in srgb,var(--c) 15%,transparent);outline:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
 .node.drop{outline:2px dashed var(--c)}
+.node.lsrc{outline:2px dashed var(--acc)}
 .node.drop-b{box-shadow:0 -4px 0 0 var(--acc)}
 .node.drop-a{box-shadow:0 4px 0 0 var(--acc)}
 .node.ed{cursor:text;user-select:text;touch-action:auto;white-space:pre}
@@ -94,7 +96,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <select id="lvl"><option value="">展开层级</option><option value="99">全部展开</option><option value="1">到第 1 层</option><option value="2">到第 2 层</option><option value="3">到第 3 层</option><option value="0">仅根节点</option></select>
   <select id="lay" title="布局方向"><option value="r">布局：向右</option><option value="l">布局：向左</option><option value="b">布局：左右双向</option><option value="d">布局：向下</option><option value="u">布局：向上</option></select>
   <span class="sp"></span>
-  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bSplit" title="把节点里的多行文字按行拆成多个节点">拆分</button><button id="bDel">删除</button><button id="bMulti" title="多选多个节点，可一起拖动">多选</button>
+  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bSplit" title="把节点里的多行文字按行拆成多个节点">拆分</button><button id="bLink" title="让多个父节点关联到同一个子节点">关联</button><button id="bSum" title="把选中的多个节点汇总连到同一个节点上">汇总</button><button id="bDel">删除</button><button id="bMulti" title="多选多个节点，可一起拖动">多选</button>
   <span class="sp"></span>
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <span class="sp"></span>
@@ -102,11 +104,11 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
-<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
+<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点「关联」后依次点父节点和子节点可让多个父节点连到同一个子节点　多选父节点后点「汇总」再点目标节点＝实线汇总连线　点关联虚线可删除该关联　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
 <script>
 const COL=['#fa5252','#ff8a3d','#e5a400','#40c057','#20c997','#339af0','#5c7cfa','#845ef7','#f06595'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
-let root=null,sel=0,sels=new Set(),selMode=false,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
+let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
 let maps=[],cur=0,autoFit=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
 let token='',account='',syncing=false,dirty=false,dels={};
@@ -174,7 +176,7 @@ async function pullMaps(){
    m.mid=gid();m.name=(m.name||a.name||'导图')+'（副本）';at[m.mid]=merged.length;merged.push(m);conflict=true};
   maps.concat(cloud).forEach(add);
   if(!merged.length)merged.push(mkMap());
-  maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];
+  maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;selLink=-1;hist=[];fut=[];
   syncing=true;done();syncing=false;fit();
   if(JSON.stringify(packData())!==JSON.stringify(d.maps)){
    msg(conflict?'发现版本冲突，已保留「副本」，确认后删除即可':'已同步');await cloudPush()
@@ -222,7 +224,7 @@ function render(){
  const hiddenCnt=soloLen?cnt(root)-cnt(top):0;
  (function w(n,d,col){
   const st=meta.get(n.id)||{d,col},sd=st.d,scl=st.col;
-  const el=document.createElement('div');el.className='node d'+Math.min(sd,3)+(sels.has(n.id)?' sel':'');el.dataset.id=n.id;
+  const el=document.createElement('div');el.className='node d'+Math.min(sd,3)+(sels.has(n.id)?' sel':'')+(linkFrom===n.id?' lsrc':'');el.dataset.id=n.id;
   el.style.setProperty('--c',scl);el.draggable=sd>0;
   let tog='';
   if(n===root&&mode==='b'){
@@ -304,7 +306,49 @@ function layout(){
   if(vert){const ax=pa.x+pa.w/2,bx=ch.x+ch.w/2,ay=mode==='d'?pa.b:pa.y,by=mode==='d'?ch.y:ch.b,my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
   else{const ay=pa.y+pa.h/2,by=ch.y+ch.h/2,ax=dr>0?pa.r:pa.x,bx=dr>0?ch.x:ch.r,mx=(ax+bx)/2;d=`M${ax},${ay} C${mx},${ay} ${mx},${by} ${bx},${by}`}
   paths+=`<path d="${d}" stroke="${co.col}" stroke-width="2"/>`;w(c)})})(top);
- lk.innerHTML=paths;DIR=D;apply();}
+ /* 额外连线：汇总＝实线正常连线；关联＝带箭头的虚线曲线 */
+ const aim=(r,cx,cy)=>{const x=r.x+r.w/2,y=r.y+r.h/2,dx=cx-x,dy=cy-y;
+  if(!dx&&!dy)return{x,y};
+  const tx=dx?((dx>0?r.w/2:-r.w/2)/dx):Infinity,ty=dy?((dy>0?r.h/2:-r.h/2)/dy):Infinity;
+  const t=Math.min(Math.abs(tx),Math.abs(ty));return{x:x+dx*t,y:y+dy*t}};
+ let defs='';const markers=new Map();linkHits=[];
+ const rects=Object.keys(els).map(id=>({id:+id,r:geo(els[id].el)}));
+ (root.links||[]).forEach((l,li)=>{
+  const ea=els[l.a],eb=els[l.b];if(!ea||!eb||l.a===l.b)return;
+  const a=geo(ea.el),b=geo(eb.el);
+  if(l.k==='sum'){
+   const dx=(b.x+b.w/2)-(a.x+a.w/2),dy=(b.y+b.h/2)-(a.y+a.h/2);let d;
+   if(Math.abs(dx)>=Math.abs(dy)){
+    const ay=a.y+a.h/2,by=b.y+b.h/2,ax=dx>0?a.x+a.w:a.x,bx=dx>0?b.x:b.x+b.w,mx=(ax+bx)/2;
+    d=`M${ax},${ay} C${mx},${ay} ${mx},${by} ${bx},${by}`}
+   else{
+    const ax=a.x+a.w/2,bx=b.x+b.w/2,ay=dy>0?a.y+a.h:a.y,by=dy>0?b.y:b.y+b.h,my=(ay+by)/2;
+    d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
+   paths+=`<path d="${d}" stroke="${eb.col}" stroke-width="2"/>`;return;
+  }
+  const ax=a.x+a.w/2,ay=a.y+a.h/2,bx=b.x+b.w/2,by=b.y+b.h/2;
+  const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,mx=(ax+bx)/2,my=(ay+by)/2;
+  /* 起点贴着节点边框；终点提前一小段，由箭头补到节点边框；尝试不同弯曲幅度避开沿途节点 */
+  const AL=6;
+  const hitCnt=(p,c,e)=>{let n=0;
+   for(let t=0.04;t<0.97;t+=0.04){const u=1-t,x=u*u*p.x+2*u*t*c.x+t*t*e.x,y=u*u*p.y+2*u*t*c.y+t*t*e.y;
+    for(const q of rects){if(q.id===l.a||q.id===l.b)continue;const r=q.r;
+     if(x>r.x-6&&x<r.x+r.w+6&&y>r.y-6&&y<r.y+r.h+6){n++;break}}}
+   return n};
+  const mkRoute=off=>{const cx=mx+nx*off,cy=my+ny*off,sp=aim(a,cx,cy),ep=aim(b,cx,cy);
+   const tx=ep.x-cx,ty=ep.y-cy,tl=Math.hypot(tx,ty)||1,end={x:ep.x-tx/tl*AL,y:ep.y-ty/tl*AL};
+   return{sp,cx,cy,end,hits:hitCnt(sp,{x:cx,y:cy},end)}};
+  let bestR=null;
+  for(const off of [0,60,-60,120,-120,180,-180,240,-240,300,-300,380,-380,460,-460,560,-560]){
+   const r=mkRoute(off);if(!bestR||r.hits<bestR.hits)bestR=r;if(r.hits===0)break}
+  const {sp,cx,cy,end}=bestR;
+  let mid=markers.get(eb.col);
+  if(!mid){mid='la'+markers.size;markers.set(eb.col,mid);
+   defs+=`<marker id="${mid}" viewBox="0 0 10 10" refX="0" refY="5" markerUnits="userSpaceOnUse" markerWidth="${AL}" markerHeight="${AL}" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${eb.col}"/></marker>`}
+  paths+=`<path class="lnk${li===selLink?' on':''}" data-i="${li}" d="M${sp.x},${sp.y} Q${cx},${cy} ${end.x},${end.y}" fill="none" stroke="${eb.col}" stroke-width="2" stroke-dasharray="6 4" opacity=".8" marker-end="url(#${mid})"/>`;
+  linkHits.push({i:li,x0:sp.x,y0:sp.y,cx,cy,x1:end.x,y1:end.y});
+ });
+ lk.innerHTML=defs?'<defs>'+defs+'</defs>'+paths:paths;if(selLink>=0)updateLinkSel();DIR=D;apply();}
 function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1;let ac;
  if(vert2()){ac=k==='ArrowLeft'?'prev':k==='ArrowRight'?'next':((k==='ArrowUp')===(mode==='d')?'parent':'child')}
  else if(k==='ArrowUp')ac='prev';else if(k==='ArrowDown')ac='next';
@@ -341,10 +385,10 @@ function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>
 
 /* ---------- map management & local file ---------- */
 function refreshMaps(){const s=$('maps');s.innerHTML=maps.map((m,i)=>`<option value="${i}">${esc(m.root.text||'导图 '+(i+1))}</option>`).join('');s.value=cur}
-function switchMap(i){i=+i;if(!maps[i]||i===cur)return;save();cur=i;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
-function newMap(){save();maps.push(mkMap('新导图 '+(maps.length+1)));cur=maps.length-1;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
+function switchMap(i){i=+i;if(!maps[i]||i===cur)return;save();cur=i;root=maps[cur].root;fixUid();sel=root.id;selLink=-1;hist=[];fut=[];done();refreshMaps();fit()}
+function newMap(){save();maps.push(mkMap('新导图 '+(maps.length+1)));cur=maps.length-1;root=maps[cur].root;fixUid();sel=root.id;selLink=-1;hist=[];fut=[];done();refreshMaps();fit()}
 function delMap(){if(maps.length<2)return msg('至少保留一张导图');if(!confirm('删除当前导图？不可撤销'))return;
- const mid=midKey(maps[cur]);maps.splice(cur,1);cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();
+ const mid=midKey(maps[cur]);maps.splice(cur,1);cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;selLink=-1;hist=[];fut=[];done();refreshMaps();fit();
  dels[mid]=Date.now();saveDels();if(token)cloudPush($('bDelMap'),'删除失败')}
 function saveFile(){save();const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(maps,null,2)],{type:'application/json'}));
@@ -355,13 +399,13 @@ function openFile(f){const r=new FileReader();r.onload=()=>{try{
   :(m&&Array.isArray(m.children)?{mid:gid(),name:'导入导图',root:m}:null)).filter(Boolean);
  if(!ok.length)throw 0;
  save();maps=ok;ok.forEach(m=>{m.updated=Date.now();delete dels[m.mid]});saveDels();cur=0;root=maps[0].root;
- fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();msg('已打开本地导图');
+ fixUid();sel=root.id;selLink=-1;hist=[];fut=[];done();refreshMaps();fit();msg('已打开本地导图');
  }catch(e){msg('文件格式无效')}};r.readAsText(f)}
 
 /* ---------- history & mutations ---------- */
 const snap=()=>JSON.stringify(root);
 function push(){touch();hist.push(snap());if(hist.length>100)hist.shift();fut=[]}
-function restore(s){root=JSON.parse(s);touch();fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
+function restore(s){root=JSON.parse(s);selLink=-1;touch();fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
 function undo(){if(!hist.length)return;fut.push(snap());restore(hist.pop())}
 function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
 function done(){render();save();if(autoFit)fit()}
@@ -382,7 +426,9 @@ function del(id){
  const tops=[...set].filter(x=>{let p=find(x).p;while(p){if(set.has(p.id))return false;p=find(p.id).p}return true});
  if(!tops.length)return msg('根节点不能删除，要删整张导图请用「删除导图」');
  const fr=tops.map(x=>find(x)),anchor=fr[0].p,ai=fr[0].i;
- push();fr.forEach(r=>{const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1)});
+ const removed=new Set();const collect=n=>{removed.add(n.id);n.children.forEach(collect)};
+ push();fr.forEach(r=>{collect(r.n);const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1)});
+ if(Array.isArray(root.links))root.links=root.links.filter(l=>!removed.has(l.a)&&!removed.has(l.b));
  sel=(anchor.children[ai]||anchor.children[ai-1]||anchor).id;sels=new Set([sel]);done()}
 function toggle(id){const r=find(id);if(!r.n.children.length)return;push();const n=r.n;
  const all=n===root&&mode==='b'?(n.fold||(n.lf&&n.rf)):n.fold;
@@ -401,6 +447,77 @@ function foldSiblings(id){
  if(st[st.length-1]===id)st.pop();else st.push(id);
  setSolo(st);
  sel=id;sels=new Set([id]);done()}
+/* ---------- 多个父节点关联到同一个子节点 ---------- */
+const linksOf=()=>Array.isArray(root.links)?root.links:[];
+const shortTxt=n=>n.text.split('\n')[0].slice(0,10)||'节点';
+function setLinkMode(on){
+ if(on&&sumMode)setSumMode(false);
+ linkMode=on;linkFrom=0;$('bLink').classList.toggle('on',on);$('bSum').classList.remove('on');
+ render();
+ msg(on?'关联模式：先点父节点，再点要连到的子节点':'已退出关联模式')}
+function handleLinkClick(id){
+ if(!find(id))return;
+ if(!linkFrom){linkFrom=id;sel=id;sels=new Set([id]);render();
+  msg('已选父节点「'+shortTxt(find(id).n)+'」，再点一个节点作为子节点');return}
+ if(id===linkFrom)return msg('不能关联到自身');
+ const a=find(linkFrom),b=find(id);if(!a||!b)return;
+ if(isDesc(a.n,id)||isDesc(b.n,linkFrom))return msg('不能关联上下级节点');
+ const ls=linksOf();
+ if((b.p&&b.p.id===linkFrom)||ls.some(l=>(l.a===linkFrom&&l.b===id)||(l.a===id&&l.b===linkFrom)))return msg('这两个节点已经有关联');
+ push();if(!Array.isArray(root.links))root.links=[];
+ root.links.push({a:linkFrom,b:id});
+ msg('已关联：'+shortTxt(a.n)+' → '+shortTxt(b.n));
+ linkFrom=0;sel=id;sels=new Set([id]);done()}
+/* ---------- 汇总：多个父节点像正常连线一样连到同一个节点 ---------- */
+function setSumMode(on){
+ if(on){
+  if(linkMode)setLinkMode(false);
+  const ps=[...sels].filter(id=>{const r=find(id);return r&&r.p});
+  if(!ps.length)return msg('请先选中一个或多个节点，再点「汇总」');
+  sumMode=true;sumParents=ps;$('bSum').classList.add('on');$('bLink').classList.remove('on');
+  render();msg('已选 '+ps.length+' 个父节点，点击要汇总到的节点（Esc 退出）');return}
+ sumMode=false;sumParents=[];$('bSum').classList.remove('on');
+ msg('已退出汇总')}
+function handleSumClick(id){
+ if(!find(id))return;
+ if(id===root.id)return msg('不能汇总到根节点');
+ const target=find(id),prs=sumParents.map(p=>find(p)).filter(Boolean);
+ const ls=linksOf(),plan=[];
+ prs.forEach(pr=>{
+  const pid=pr.n.id;
+  if(pid===id||isDesc(pr.n,id)||isDesc(target.n,pid))return;
+  if((target.p&&target.p.id===pid)||ls.some(l=>l.a===pid&&l.b===id)||plan.some(l=>l.a===pid&&l.b===id))return;
+  plan.push({a:pid,b:id,k:'sum'});
+ });
+ if(!plan.length)return msg('选中的节点无法汇总到该节点');
+ push();if(!Array.isArray(root.links))root.links=[];
+ root.links.push(...plan);
+ sumMode=false;sumParents=[];$('bSum').classList.remove('on');
+ sel=id;sels=new Set([id]);done();msg('已汇总 '+plan.length+' 个父节点')}
+function removeLink(i){
+ const ls=root&&root.links;if(!ls||i<0||i>=ls.length)return;
+ push();const l=ls.splice(i,1)[0];selLink=-1;done();
+ msg('已删除'+(l.k==='sum'?'汇总线':'关联线')+'（可撤销）')}
+function updateLinkSel(){
+ lk.querySelectorAll('path.sel-band').forEach(x=>x.remove());
+ lk.querySelectorAll('path.lnk').forEach(p=>{
+  const on=+p.dataset.i===selLink;p.classList.toggle('on',on);
+  if(!on)return;
+  const b=document.createElementNS('http://www.w3.org/2000/svg','path');
+  b.setAttribute('d',p.getAttribute('d'));b.setAttribute('fill','none');
+  b.style.stroke='var(--acc)';b.setAttribute('stroke-width','10');b.setAttribute('opacity','.15');b.setAttribute('stroke-linecap','round');
+  b.classList.add('sel-band');p.parentNode.insertBefore(b,p);
+ });
+}
+function selectLink(i){selLink=i;updateLinkSel();msg('已选中关联线，点「删除」或按 Del 删除')}
+/* 按距离命中关联虚线：SVG 可能点不到，直接用曲线采样判定 */
+function hitLink(cx0,cy0){
+ const r=cv.getBoundingClientRect(),sx=(cx0-r.left-view.x)/view.k,sy=(cy0-r.top-view.y)/view.k;
+ let best=-1,bd=1e9;
+ linkHits.forEach(h=>{
+  for(let t=0;t<=1.001;t+=0.05){const u=1-t,x=u*u*h.x0+2*u*t*h.cx+t*t*h.x1,y=u*u*h.y0+2*u*t*h.cy+t*t*h.y1,d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best=h.i}}
+ });
+ return bd*view.k<14?best:-1}
 function moveMany(ids,tid,dropDir='in'){const b=find(tid);if(!b)return;
  const set=new Set(ids.filter(id=>id!==tid&&find(id)&&find(id).p));if(!set.size)return;
  const tops=[...set].filter(id=>{let p=find(id).p;while(p){if(set.has(p.id))return false;p=find(p.id).p}return true});
@@ -425,6 +542,7 @@ function foldLevel(L){(function w(n,d){n.fold=n.children.length>0&&d>=L;n.lf=fal
 function setLevel(L){push();foldLevel(L);done();fit()}
 function select(id,add){
  if(!els[id])return;
+ if(selLink>=0){selLink=-1;updateLinkSel()}
  if(add===2){const r=find(id),a=find(sel);
   if(r&&a&&r.p&&a.p&&r.p===a.p){const i=Math.min(a.i,r.i),j=Math.max(a.i,r.i);sels=new Set(r.p.children.slice(i,j+1).map(c=>c.id))}
   else sels=new Set([id]);
@@ -572,6 +690,8 @@ nd.addEventListener('mousedown',e=>{if(e.target.closest('.brk'))brkHit(e)},true)
 nd.addEventListener('click',e=>{
  if(brkHit(e))return;
  const id=nid(e);if(!id||editing||Date.now()-suppressClick<400)return;
+ if(linkMode){handleLinkClick(id);return}
+ if(sumMode){handleSumClick(id);return}
  const tg=e.target.closest('.tog');
  if(tg){if(tg.dataset.side)toggleSide(id,tg.dataset.side);else if(tg.dataset.act==='p')foldSiblings(id);else toggle(id);return}
  if(e.target.closest('.add')){addChild(id);return}
@@ -595,9 +715,10 @@ nd.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||touches.size>1
  const id=nid(e);if(!id||e.target.closest('.tog,.add,.brk,a'))return;
  /* 正在编辑：点在编辑文本内保留光标操作，否则先结束编辑，并继续把这一下当作正常点击（否则下次双击失效） */
  if(editing){if(e.target.closest('.node.ed .t'))return;finish(true)}
- if(!selMode&&!sels.has(id))select(id);
+ if(!linkMode&&!sumMode&&!selMode&&!sels.has(id))select(id);
  touchDrag={id,x:e.clientX,y:e.clientY,moved:false};nd.setPointerCapture(e.pointerId)});
 nd.addEventListener('pointermove',e=>{if(!touchDrag||touches.size>1)return;
+ if(linkMode||sumMode)return;
  if(!touchDrag.moved&&Math.hypot(e.clientX-touchDrag.x,e.clientY-touchDrag.y)<8)return;
  touchDrag.moved=true;dropAt(e.clientX,e.clientY,dragList(touchDrag.id))});
 nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
@@ -607,15 +728,17 @@ nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
   if(tid){moveMany(ids,tid,m);suppressDbl=Date.now()}else render();return}
  if(editing)return;
  e.preventDefault();
+ if(linkMode){handleLinkClick(td.id);tapT=0;tapId=0;return}
+ if(sumMode){handleSumClick(td.id);tapT=0;tapId=0;return}
  if(selMode){select(td.id,1);tapT=0;tapId=0;return}
  select(td.id);
  const now=Date.now();
  if(now-tapT<350&&tapId===td.id){tapT=0;tapId=0;suppressDbl=now;edit(td.id)}
  else{tapT=now;tapId=td.id}});
 nd.addEventListener('pointercancel',()=>{touchDrag=null;clearDrop()});
-nd.addEventListener('dblclick',e=>{if(Date.now()-suppressDbl<600)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
+nd.addEventListener('dblclick',e=>{if(Date.now()-suppressDbl<600||linkMode||sumMode)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
 let dragId=0,dragIds=[];
-nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing){e.preventDefault();return}
+nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing||linkMode||sumMode){e.preventDefault();return}
  if(!sels.has(id))select(id);
  dragId=id;dragIds=dragList(id);e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
 nd.addEventListener('dragover',e=>{const id=nid(e);if(!dragId||!id)return;
@@ -629,6 +752,11 @@ nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop()});
 let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
+ if(!linkMode&&!sumMode&&!e.target.closest('.node')){
+  const i=hitLink(e.clientX,e.clientY);
+  if(i>=0){e.preventDefault();if(editing)finish(true);selectLink(i);return}
+  if(selLink>=0){selLink=-1;updateLinkSel()}
+ }
  if(e.pointerType!=='mouse'){
   /* 新的主指按下说明是新手势，清掉上一轮可能遗漏的触摸记录，否则会被误判成双指缩放 */
   if(e.isPrimary&&touches.size)touches.clear();
@@ -671,8 +799,10 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
 function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(topNode(),0);return a}
 document.addEventListener('keydown',e=>{
  if(editing)return;const mod=e.ctrlKey||e.metaKey;
+ if(e.key==='Escape'&&(linkMode||sumMode)){e.preventDefault();linkMode?setLinkMode(false):setSumMode(false);return}
  if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
  if(mod&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return}
+ if((e.key==='Delete'||e.key==='Backspace')&&selLink>=0){e.preventDefault();removeLink(selLink);return}
  const r=find(sel);if(!r||mod)return;
  const go=id=>{select(id)};
  if(e.key.startsWith('Arrow')){e.preventDefault();navKey(e,r);return}
@@ -712,7 +842,7 @@ document.addEventListener('paste',e=>{if(editing)return;
 $('bFit').onclick=()=>setFit(!autoFit);
 $('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{localStorage.setItem(KEY+'-lvl',e.target.value)}catch(x){}}else try{localStorage.removeItem(KEY+'-lvl')}catch(x){}};
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
-$('bEdit').onclick=()=>edit(sel);$('bSplit').onclick=()=>splitNode(sel);$('bDel').onclick=()=>del(sel);
+$('bEdit').onclick=()=>edit(sel);$('bSplit').onclick=()=>splitNode(sel);$('bLink').onclick=()=>setLinkMode(!linkMode);$('bSum').onclick=()=>setSumMode(!sumMode);$('bDel').onclick=()=>{if(selLink>=0)removeLink(selLink);else del(sel)};
 $('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
@@ -720,7 +850,7 @@ $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bSplit','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bSplit','bLink','bSum','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
  /* 键盘收起后 iOS 有时不更新 visualViewport 或停在中途值：没有可编辑元素聚焦时直接恢复默认布局 */
  const ae=document.activeElement,editingEl=ae&&(ae.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
