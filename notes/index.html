@@ -18,6 +18,8 @@ body{background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang SC
 .bar select{-webkit-appearance:none;appearance:none;background-image:none;padding:5px 9px;text-align:center;text-align-last:center}
 .bar button:hover,.bar select:hover{border-color:var(--acc)}
 .bar button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.bar button.syncing{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.bar button.synced{background:#16a34a;border-color:#16a34a;color:#fff}
 .sp{width:1px;height:20px;background:var(--bd);flex:none;margin:0 2px}
 #msg{font-size:12px;color:var(--mut);margin-left:auto;white-space:nowrap}
 #cv{flex:1;position:relative;overflow:hidden;cursor:grab;touch-action:none}
@@ -29,7 +31,7 @@ body{background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang SC
 .node.d0{font-size:20px;font-weight:700}
 .node.sel{background:color-mix(in srgb,var(--c) 15%,transparent);outline:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
 .node.drop{outline:2px dashed var(--c)}
-.node.ed{cursor:text;user-select:text}
+.node.ed{cursor:text;user-select:text;touch-action:auto}
 .t{outline:none;display:inline-block;min-width:1em}
 .t code{background:color-mix(in srgb,var(--fg) 12%,transparent);padding:0 4px;border-radius:3px;font-size:.92em}
 .t a{color:var(--acc)}
@@ -44,16 +46,19 @@ body{background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang SC
 .hint{flex:none;padding:6px 12px;font-size:12px;color:var(--mut);border-top:1px solid var(--bd);background:var(--pn);overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4px;background:var(--bg)}
 @media(max-width:640px){.bar{gap:5px;padding:6px}.bar button,.bar select{font-size:12px;padding:5px 8px}}
+@media(pointer:coarse){.bar button,.bar select{min-height:34px}.tog{width:24px;height:24px;right:-12px;bottom:calc(var(--bw)/2 - 12px);font-size:12px;line-height:19px}.node.L .tog{right:auto;left:-12px}.node.V .tog{left:50%;margin-left:-12px;right:auto;bottom:-12px}.node.V.U .tog{bottom:auto;top:-12px}.add{width:30px;height:30px}.add::before{width:15px;height:15px;background-size:15px 2px,2px 15px}}
 @media(min-width:1400px){.bar{gap:8px;padding:10px 16px}.bar button,.bar select{font-size:14px;padding:7px 14px}}
 </style>
 </head>
 <body>
 <div class="bar">
+  <button id="bLogin">登录</button><button id="bLogout" hidden>退出</button>
+  <span class="sp"></span>
   <select id="maps" title="切换导图"></select><button id="bNew" title="新建导图">新建</button><button id="bDelMap" title="删除当前导图">删除导图</button>
   <span class="sp"></span>
   <button id="bOpen">打开</button><button id="bSave">保存</button><input type="file" id="file" accept=".json,application/json" hidden>
   <span class="sp"></span>
-  <button id="bFit">适应屏幕</button><button id="bIn">＋</button><button id="bOut">－</button>
+  <button id="bFit">适应屏幕</button>
   <select id="lvl"><option value="">展开层级</option><option value="99">全部展开</option><option value="1">到第 1 层</option><option value="2">到第 2 层</option><option value="3">到第 3 层</option><option value="0">仅根节点</option></select>
   <select id="lay" title="布局方向"><option value="r">布局：向右</option><option value="l">布局：向左</option><option value="b">布局：左右双向</option><option value="d">布局：向下</option><option value="u">布局：向上</option></select>
   <span class="sp"></span>
@@ -71,7 +76,8 @@ const COL=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2'
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
 let root=null,sel=0,editing=null,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
 let maps=[],cur=0,autoFit=false;
-const KEY='mm-edit-v1';
+const KEY='mm-edit-v1',API='https://api.funbua.uk';
+let token='',syncing=false,syncState=0,syncTimer2=0,dirty=false;
 const $=id=>document.getElementById(id),cv=$('cv'),stage=$('stage'),nd=$('nd'),lk=$('lk');
 
 function sample(){return mk('思维导图',[
@@ -86,8 +92,31 @@ function load(){
  else maps=[mkMap()];
  cur=0;root=maps[cur].root;fixUid();sel=root.id;}
 function fixUid(){uid=0;maps.forEach((m,i)=>(function w(n){uid=Math.max(uid,n.id);n.children.forEach(w)})(i===cur?root:m.root));}
-function save(){maps[cur].root=root;try{localStorage.setItem(KEY,JSON.stringify(maps))}catch(e){}}
+function save(){maps[cur].root=root;try{localStorage.setItem(KEY,JSON.stringify(maps))}catch(e){}if(!syncing){dirty=true;try{localStorage.setItem(KEY+'-dirty','1')}catch(e){}}}
+function markSynced(){dirty=false;try{localStorage.removeItem(KEY+'-dirty')}catch(e){}}
 function mkMap(name){return{name:name||'未命名导图',root:mk('新思维导图')}}
+async function api(path,opt={}){
+ const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opt.headers||{})}});
+ const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.message||d.msg||'请求失败');return d}
+function authUI(){$('bLogin').textContent=token?'同步':'登录';$('bLogout').hidden=!token}
+function syncBtn(state){
+ clearTimeout(syncTimer2);syncState=state;const b=$('bLogin');b.classList.toggle('syncing',state===1);b.classList.toggle('synced',state===2);
+ if(state===2)syncTimer2=setTimeout(()=>syncBtn(0),3000)}
+async function login(){
+ const u=prompt('账号（邮箱）');if(!u)return;const p=prompt('密码');if(p===null)return;
+ try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({username:u.trim(),password:p})});
+  token=d.p_token;localStorage.setItem('p_token',token);authUI();msg('登录成功');dirty?await cloudPush():await pullMaps()}
+ catch(e){msg(e.message||'登录失败')}}
+function validMaps(a){return Array.isArray(a)&&a.length&&a.every(m=>m&&Array.isArray(m.root?.children))}
+async function pullMaps(){
+ if(!token)return;syncBtn(1);try{const d=await api('/api/mindmaps');
+  if(validMaps(d.maps)){syncing=true;maps=d.maps;cur=0;root=maps[0].root;fixUid();sel=root.id;hist=[];fut=[];save();syncing=false;markSynced();refreshMaps();render();fit()}
+  else{msg('云端暂无导图，已上传本地');await cloudPush()}
+  syncBtn(2)
+ }catch(e){syncBtn(0);if(/登录|过期|无效/.test(e.message)){token='';localStorage.removeItem('p_token');authUI()}msg(e.message)}}
+async function cloudPush(){
+ if(!token||syncing)return;syncBtn(1);
+ try{await api('/api/mindmaps',{method:'PUT',body:JSON.stringify({p_token:token,maps})});markSynced();syncBtn(2)}catch(e){syncBtn(0);msg('同步失败：'+e.message)}}
 function find(id,n=root,p=null){if(n.id===id)return{n,p,i:p?p.children.indexOf(n):0};for(const c of n.children){const r=find(id,c,n);if(r)return r}return null}
 const isDesc=(a,b)=>!!find(b,a);
 
@@ -166,7 +195,7 @@ function apply(){stage.style.transform=`translate(${view.x}px,${view.y}px) scale
 function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-bb.y1;
  const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
  view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
-function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';if(on)fit()}
+function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';try{localStorage.setItem(KEY+'-fit',on?'1':'0')}catch(e){}if(on)fit()}
 function zoomAt(px,py,f){const nk=Math.min(4,Math.max(.2,view.k*f));f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;apply();}
 function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').textContent='',1800)}
 
@@ -203,7 +232,8 @@ function moveTo(id,tid){if(id===tid)return;const a=find(id),b=find(tid);if(!a||!
  push();a.p.children.splice(a.i,1);b.n.fold=false;b.n.children.push(a.n);sel=id;done()}
 function moveSib(id,d){const r=find(id);if(!r.p)return;const j=r.i+d;if(j<0||j>=r.p.children.length)return;push();
  const a=r.p.children;[a[r.i],a[j]]=[a[j],a[r.i]];done()}
-function setLevel(L){push();(function w(n,d){n.fold=n.children.length>0&&d>=L;n.children.forEach(c=>w(c,d+1))})(root,0);done();fit()}
+function foldLevel(L){(function w(n,d){n.fold=n.children.length>0&&d>=L;n.children.forEach(c=>w(c,d+1))})(root,0)}
+function setLevel(L){push();foldLevel(L);done();fit()}
 function select(id){sel=id;document.querySelectorAll('.node.sel').forEach(e=>e.classList.remove('sel'));els[id]&&els[id].el.classList.add('sel')}
 
 /* ---------- inline editing ---------- */
@@ -251,10 +281,23 @@ nd.addEventListener('click',e=>{const id=nid(e);if(!id||editing)return;
  if(e.target.closest('.tog')){toggle(id);return}
  if(e.target.closest('.add')){addChild(id);return}
  if(e.target.closest('a'))return;select(id)});
-let suppressDbl=0;
-nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
+let suppressDbl=0,suppressTap=0,touchDrag=null;
+const dropAt=(x,y,id)=>{const el=document.elementFromPoint(x,y)?.closest('.node');
+ const tid=el?+el.dataset.id:0;document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'));
+ if(tid&&tid!==id&&!isDesc(find(id).n,tid)){els[tid].el.classList.add('drop');return tid}return 0};
+nd.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||editing||touches.size>1)return;
  const id=nid(e);if(!id||e.target.closest('.tog,.add,a'))return;
- suppressDbl=Date.now();e.preventDefault();select(id);edit(id)});
+ touchDrag={id,x:e.clientX,y:e.clientY,moved:false};nd.setPointerCapture(e.pointerId)});
+nd.addEventListener('pointermove',e=>{if(!touchDrag||touches.size>1)return;
+ if(!touchDrag.moved&&Math.hypot(e.clientX-touchDrag.x,e.clientY-touchDrag.y)<8)return;
+ touchDrag.moved=true;dropAt(e.clientX,e.clientY,touchDrag.id)});
+nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
+ const td=touchDrag;touchDrag=null;if(!td||Date.now()<suppressTap)return;
+ if(td.moved){const tid=dropAt(e.clientX,e.clientY,td.id);document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'));
+  if(tid){moveTo(td.id,tid);suppressDbl=Date.now()}else render();return}
+ if(editing)return;
+ suppressDbl=Date.now();e.preventDefault();select(td.id);edit(td.id)});
+nd.addEventListener('pointercancel',()=>{touchDrag=null;document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'))});
 nd.addEventListener('dblclick',e=>{if(Date.now()-suppressDbl<600)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
 let dragId=0;
 nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing){e.preventDefault();return}dragId=id;e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
@@ -264,11 +307,24 @@ nd.addEventListener('dragleave',e=>{const el=e.target.closest('.node');el&&el.cl
 nd.addEventListener('drop',e=>{e.preventDefault();const id=nid(e);document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));if(dragId&&id)moveTo(dragId,id);dragId=0});
 nd.addEventListener('dragend',()=>{dragId=0;document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))});
 
-let pan=null;
-cv.addEventListener('pointerdown',e=>{if(e.target.closest('.node'))return;if(editing)finish(true);
- pan={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.setPointerCapture(e.pointerId);cv.classList.add('pan')});
-cv.addEventListener('pointermove',e=>{if(!pan)return;view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
-cv.addEventListener('pointerup',()=>{pan=null;cv.classList.remove('pan')});
+let pan=null,pinch=null;const touches=new Map();
+const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+cv.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
+ if(touches.size===2){pan=null;touchDrag=null;const [a,b]=[...touches.values()];
+  pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
+  cv.classList.remove('pan');return}
+ if(e.target.closest('.node'))return;if(editing)finish(true);
+ pan={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.setPointerCapture(e.pointerId);cv.classList.add('pan')});
+cv.addEventListener('pointermove',e=>{
+ if(pinch&&touches.has(e.pointerId)){touches.set(e.pointerId,pt(e));const [a,b]=[...touches.values()];
+  const d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+  const k=Math.min(4,Math.max(.2,pinch.k*d/pinch.d)),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
+  view.k=k;view.x=cx-wx*k;view.y=cy-wy*k;apply();suppressTap=Date.now()+400;return}
+ if(!pan||e.pointerId!==pan.id)return;view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
+function endPointer(e){touches.delete(e.pointerId);if(touches.size<2)pinch=null;
+ if(pan&&e.pointerId===pan.id){pan=null;cv.classList.remove('pan')}}
+cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)))},{passive:false});
 
 function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(root,0);return a}
@@ -295,21 +351,25 @@ document.addEventListener('paste',e=>{if(editing)return;const t=e.clipboardData.
  if(!/^\s*(#|[-*+]\s)/m.test(t))return;const n=fromMd(t);if(!n)return;e.preventDefault();push();root=n;fixUid();sel=root.id;done();fit();msg('已导入 Markdown')});
 
 $('bFit').onclick=()=>setFit(!autoFit);
-$('bIn').onclick=()=>{const r=cv.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1.25)};
-$('bOut').onclick=()=>{const r=cv.getBoundingClientRect();zoomAt(r.width/2,r.height/2,.8)};
-$('lvl').onchange=e=>{if(e.target.value!=='')setLevel(+e.target.value);e.target.value=''};
+$('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{localStorage.setItem(KEY+'-lvl',e.target.value)}catch(x){}}else try{localStorage.removeItem(KEY+'-lvl')}catch(x){}};
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
 $('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
+$('bLogin').onclick=()=>{if(!token)return login();dirty?cloudPush():pullMaps()};
+$('bLogout').onclick=()=>{token='';localStorage.removeItem('p_token');syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bDel','bUndo','bRedo','bNew','bDelMap','bSave','bOpen'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bDel','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 addEventListener('resize',()=>{if(autoFit)fit()});
 try{mode=localStorage.getItem(KEY+'-m')||'r'}catch(e){}
 $('lay').value=mode;
 $('lay').onchange=e=>{mode=e.target.value;try{localStorage.setItem(KEY+'-m',mode)}catch(x){}layout();fit()};
-load();refreshMaps();render();fit();
+load();try{const L=localStorage.getItem(KEY+'-lvl');if(L!==null){$('lvl').value=L;if(L!=='')foldLevel(+L)}}catch(e){}
+refreshMaps();render();fit();
+try{token=localStorage.getItem('p_token')||''}catch(e){}
+authUI();if(token){try{dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){};dirty?cloudPush():pullMaps()}
+try{if(localStorage.getItem(KEY+'-fit')==='1')setFit(true)}catch(e){}
 </script>
 </body>
 </html>
