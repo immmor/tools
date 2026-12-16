@@ -237,6 +237,12 @@ var grid=document.getElementById('grid');
 var filters=document.getElementById('filters');
 var heroMeta=document.getElementById('heroMeta');
 
+// 分批渲染：一次 10 个，滚动到底部再补 10 个
+var PAGE=10,shown=0,LIST=[];
+var sentinel=document.createElement('div');
+sentinel.style.cssText='grid-column:1/-1;height:1px';
+var io=new IntersectionObserver(function(en){if(en[0].isIntersecting)renderChunk()},{rootMargin:'600px 0px'});
+
 function buildFilters(){
   var counts={};
   ITEMS.forEach(function(m){counts[m.AlbumId]=(counts[m.AlbumId]||0)+1});
@@ -248,17 +254,30 @@ function buildFilters(){
   filters.innerHTML=html;
 }
 
-function renderGrid(){
+function makeCard(m,i){
+  var b=document.createElement('button');
+  b.className='card glass';b.dataset.i=i;
+  b.innerHTML=art(m)+'<div class="info"><h3>'+esc(m.Title||'未命名')+'</h3><span class="tag">'+picsOf(m).length+' 图'+
+  (vidsOf(m).length?' · '+vidsOf(m).length+' 视频':'')+'</span></div>'+
+  '<div class="sub">'+fmtDate(m.CreatedAt)+'</div>';
+  return b;
+}
+
+function renderChunk(){
+  if(shown>=LIST.length)return;
   var frag=document.createDocumentFragment();
-  ITEMS.forEach(function(m,i){
-    var b=document.createElement('button');
-    b.className='card glass';b.dataset.a=m.AlbumId;b.dataset.i=i;
-    b.innerHTML=art(m)+'<div class="info"><h3>'+esc(m.Title||'未命名')+'</h3><span class="tag">'+picsOf(m).length+' 图'+
-    (vidsOf(m).length?' · '+vidsOf(m).length+' 视频':'')+'</span></div>'+
-    '<div class="sub">'+fmtDate(m.CreatedAt)+'</div>';
-    frag.appendChild(b);
-  });
-  grid.innerHTML='';grid.appendChild(frag);
+  LIST.slice(shown,shown+PAGE).forEach(function(m,k){frag.appendChild(makeCard(m,shown+k))});
+  shown=Math.min(shown+PAGE,LIST.length);
+  grid.insertBefore(frag,sentinel);
+  if(shown>=LIST.length)io.unobserve(sentinel);
+}
+
+function resetList(list){
+  LIST=list;shown=0;
+  grid.innerHTML='';
+  grid.appendChild(sentinel);
+  io.observe(sentinel);
+  renderChunk();
 }
 
 function renderFeature(){
@@ -267,18 +286,18 @@ function renderFeature(){
   '</strong><br><small>'+fmtDate(f.CreatedAt)+'</small></div><small>最新收录 · '+picsOf(f).length+' 张</small></div>';
 }
 
-// 筛选
+// 筛选：重新从 10 个开始
 filters.addEventListener('click',function(e){
   var btn=e.target.closest('button');if(!btn)return;
   filters.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===btn)});
   var k=btn.dataset.f;
-  grid.querySelectorAll('.card').forEach(function(c){c.hidden=!(k==='all'||c.dataset.a===k)});
+  resetList(k==='all'?ITEMS:ITEMS.filter(function(m){return String(m.AlbumId)===k}));
 });
 
 // 详情
 var dlg=document.getElementById('dlg'),modal=document.getElementById('modal');
 function open(i){
-  var m=ITEMS[i];if(!m)return;
+  var m=LIST[i];if(!m)return;
   var pics=picsOf(m),vids=vidsOf(m);
   var gallery=pics.map(function(src){
     return '<button type="button" data-type="img" data-src="'+esc(src)+'"><img loading="lazy" src="'+esc(src)+'" alt="'+esc(m.Title)+'"></button>';
@@ -328,7 +347,7 @@ loadItems().then(function(list){
   var total=ITEMS.reduce(function(n,m){return n+picsOf(m).length},0);
   var totalV=ITEMS.reduce(function(n,m){return n+vidsOf(m).length},0);
   heroMeta.textContent='共 '+ITEMS.length+' 个条目、'+total+' 张照片、'+totalV+' 个视频。点击任意卡片查看全部素材与简介。';
-  buildFilters();renderGrid();renderFeature();
+  buildFilters();renderFeature();resetList(ITEMS);
 });
 </script>
 </body>
