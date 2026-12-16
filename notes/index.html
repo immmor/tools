@@ -33,6 +33,8 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .node.d0{font-size:20px;font-weight:700}
 .node.sel{background:color-mix(in srgb,var(--c) 15%,transparent);outline:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
 .node.drop{outline:2px dashed var(--c)}
+.node.drop-b{box-shadow:0 -4px 0 0 var(--acc)}
+.node.drop-a{box-shadow:0 4px 0 0 var(--acc)}
 .node.ed{cursor:text;user-select:text;touch-action:auto;white-space:pre}
 .t{outline:none;display:inline-block;min-width:1em}
 .t code{background:color-mix(in srgb,var(--fg) 12%,transparent);padding:0 4px;border-radius:3px;font-size:.92em}
@@ -303,15 +305,23 @@ function del(id){
  push();fr.forEach(r=>{const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1)});
  sel=(anchor.children[ai]||anchor.children[ai-1]||anchor).id;sels=new Set([sel]);done()}
 function toggle(id){const r=find(id);if(!r.n.children.length)return;push();r.n.fold=!r.n.fold;done()}
-function moveMany(ids,tid){const b=find(tid);if(!b)return;
+function moveMany(ids,tid,mode='in'){const b=find(tid);if(!b)return;
  const set=new Set(ids.filter(id=>id!==tid&&find(id)&&find(id).p));if(!set.size)return;
  const tops=[...set].filter(id=>{let p=find(id).p;while(p){if(set.has(p.id))return false;p=find(p.id).p}return true});
  if(!tops.length||tops.some(id=>isDesc(find(id).n,tid)))return;
  const order={};vis().forEach((x,i)=>order[x.n.id]=i);
  const rs=tops.map(id=>({r:find(id),o:order[id]})).sort((a,b)=>a.o-b.o);
+ /* 同级排序需要所有被拖节点与目标同一父级 */
+ const reorder=(mode==='before'||mode==='after')&&b.p&&rs.every(({r})=>r.p===b.p);
  push();
  rs.forEach(({r})=>{const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1)});
- b.n.fold=false;rs.forEach(({r})=>b.n.children.push(r.n));
+ if(reorder){
+  const arr=b.p.children;let i=arr.indexOf(b.n);if(i<0)i=arr.length-1;
+  if(mode==='after')i++;
+  arr.splice(i,0,...rs.map(x=>x.r.n));
+ }else{
+  b.n.fold=false;rs.forEach(({r})=>b.n.children.push(r.n));
+ }
  sel=rs[0].r.n.id;sels=new Set(rs.map(x=>x.r.n.id));done()}
 function moveSib(id,d){const r=find(id);if(!r.p)return;const j=r.i+d;if(j<0||j>=r.p.children.length)return;push();
  const a=r.p.children;[a[r.i],a[j]]=[a[j],a[r.i]];done()}
@@ -332,7 +342,7 @@ function setMulti(on){
  if(on){if(!sels.size)sels=new Set([sel]);msg('多选模式：点按节点加选，按住任一选中节点拖动可一起移动')}
  else{sel=sels.has(sel)?sel:[...sels][0]||sel;sels=new Set([sel]);syncSel();msg('已退出多选')}}
 const topSel=()=>[...sels].filter(id=>find(id)&&find(id).p).filter(id=>{let p=find(id).p;while(p){if(sels.has(p.id))return false;p=find(p.id).p}return true});
-const clearDrop=()=>document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
+const clearDrop=()=>document.querySelectorAll('.drop,.drop-b,.drop-a').forEach(x=>x.classList.remove('drop','drop-b','drop-a'));
 
 /* ---------- 图片 ---------- */
 const IMG_LIMIT=1048576;
@@ -360,7 +370,7 @@ function edit(id,isNew){
  const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg);
  t.onkeydown=e=>{e.stopPropagation();
   if(e.key==='Enter'){e.preventDefault();
-   if(e.shiftKey){if(!document.execCommand('insertLineBreak'))document.execCommand('insertHTML',false,'<br>');layout()}
+   if(e.shiftKey)insertNewline();
    else finish(true,'sib')}
   else if(e.key==='Escape'){e.preventDefault();finish(false)}
   else if(e.key==='Tab'){e.preventDefault();finish(true,'child')}};
@@ -399,27 +409,45 @@ function copyText(s){
 
 /* ---------- interaction ---------- */
 const nid=e=>{const el=e.target.closest('.node');return el?+el.dataset.id:0};
-/* 点「换行」按钮时不要抢走编辑焦点，直接在光标处插入换行 */
-nd.addEventListener('pointerdown',e=>{if(!e.target.closest('.brk'))return;e.preventDefault();
+/* 在光标处插入换行：直接用 Range 塞入 \n，比 execCommand 在各端更稳定 */
+function insertNewline(){
  if(!editing)return;const t=els[editing.id]&&els[editing.id].el.querySelector('.t');if(!t)return;
  if(document.activeElement!==t)t.focus();
- if(!document.execCommand('insertLineBreak'))document.execCommand('insertHTML',false,'<br>');layout()},true);
+ const s=getSelection();
+ if(s.rangeCount&&t.contains(s.getRangeAt(0).startContainer)){
+  const r=s.getRangeAt(0);r.deleteContents();
+  const node=document.createTextNode('\n');
+  r.insertNode(node);r.setStartAfter(node);r.collapse(true);
+  s.removeAllRanges();s.addRange(r);
+ }else document.execCommand('insertText',false,'\n');
+ layout()}
+/* 点「换行」按钮时不要抢走编辑焦点，直接在光标处插入换行 */
+nd.addEventListener('pointerdown',e=>{if(!e.target.closest('.brk'))return;e.preventDefault();insertNewline();e.stopPropagation()},true);
 nd.addEventListener('click',e=>{
- if(e.target.closest('.brk'))return;
+ if(e.target.closest('.brk')){e.preventDefault();return}
  const id=nid(e);if(!id||editing||Date.now()-suppressClick<400)return;
  if(e.target.closest('.tog')){toggle(id);return}
  if(e.target.closest('.add')){addChild(id);return}
  if(e.target.closest('a'))return;
  select(id,(selMode||e.ctrlKey||e.metaKey)?1:e.shiftKey?2:0)});
-let suppressDbl=0,suppressTap=0,suppressClick=0,touchDrag=null,tapT=0,tapId=0;
-const dropAt=(x,y,ids)=>{ids=ids&&ids.length?ids:[0];const el=document.elementFromPoint(x,y)?.closest('.node');
+let suppressDbl=0,suppressTap=0,suppressClick=0,touchDrag=null,tapT=0,tapId=0,dropMode='in';
+const dropAt=(x,y,ids)=>{ids=ids&&ids.length?ids:[0];dropMode='in';
+ const el=document.elementFromPoint(x,y)?.closest('.node');
  const tid=el?+el.dataset.id:0;clearDrop();
- if(tid&&!ids.includes(tid)&&!ids.some(id=>find(id)&&isDesc(find(id).n,tid))){els[tid].el.classList.add('drop');return tid}return 0};
+ if(!tid||ids.includes(tid)||ids.some(id=>find(id)&&isDesc(find(id).n,tid)))return 0;
+ const tp=find(tid),tops=ids.filter(id=>id!==tid&&find(id)&&find(id).p);
+ /* 同一父级时：落在节点上/下缘＝同级排序，落在中间＝变成子节点 */
+ if(tp.p&&tops.length&&tops.every(id=>find(id).p===tp.p)){
+  const r=el.getBoundingClientRect(),ratio=(y-r.top)/r.height;
+  if(ratio<0.32)dropMode='before';else if(ratio>0.68)dropMode='after';
+ }
+ el.classList.add(dropMode==='in'?'drop':(dropMode==='before'?'drop-b':'drop-a'));
+ return tid};
 const dragList=id=>sels.has(id)?topSel():[id];
 nd.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||touches.size>1)return;
  const id=nid(e);if(!id||e.target.closest('.tog,.add,.brk,a'))return;
- /* 正在编辑另一个节点：先收尾再继续处理这次点击，否则这一下会被“结束编辑”吞掉，导致下一次双击失效 */
- if(editing){if(editing.id===id)return;finish(true)}
+ /* 正在编辑：点在编辑文本内保留光标操作，否则先结束编辑，并继续把这一下当作正常点击（否则下次双击失效） */
+ if(editing){if(e.target.closest('.node.ed .t'))return;finish(true)}
  if(!selMode&&!sels.has(id))select(id);
  touchDrag={id,x:e.clientX,y:e.clientY,moved:false};nd.setPointerCapture(e.pointerId)});
 nd.addEventListener('pointermove',e=>{if(!touchDrag||touches.size>1)return;
@@ -428,8 +456,8 @@ nd.addEventListener('pointermove',e=>{if(!touchDrag||touches.size>1)return;
 nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
  const td=touchDrag;touchDrag=null;if(!td||Date.now()<suppressTap)return;
  suppressClick=Date.now();
- if(td.moved){const ids=dragList(td.id);const tid=dropAt(e.clientX,e.clientY,ids);clearDrop();
-  if(tid){moveMany(ids,tid);suppressDbl=Date.now()}else render();return}
+ if(td.moved){const ids=dragList(td.id);const tid=dropAt(e.clientX,e.clientY,ids);const m=dropMode;clearDrop();
+  if(tid){moveMany(ids,tid,m);suppressDbl=Date.now()}else render();return}
  if(editing)return;
  e.preventDefault();
  if(selMode){select(td.id,1);tapT=0;tapId=0;return}
@@ -445,18 +473,24 @@ nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing){e.preventDe
  dragId=id;dragIds=dragList(id);e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
 nd.addEventListener('dragover',e=>{const id=nid(e);if(!dragId||!id)return;
  if(dragIds.includes(id)||dragIds.some(x=>find(x)&&isDesc(find(x).n,id)))return;e.preventDefault();
- clearDrop();els[id].el.classList.add('drop')});
-nd.addEventListener('dragleave',e=>{const el=e.target.closest('.node');el&&el.classList.remove('drop')});
-nd.addEventListener('drop',e=>{e.preventDefault();const id=nid(e);clearDrop();if(dragId&&id)moveMany(dragIds.length?dragIds:[dragId],id);dragId=0;dragIds=[]});
+ const tid=dropAt(e.clientX,e.clientY,dragIds);if(!tid)clearDrop()});
+nd.addEventListener('dragleave',e=>{const el=e.target.closest('.node');el&&el.classList.remove('drop','drop-b','drop-a')});
+nd.addEventListener('drop',e=>{e.preventDefault();const id=nid(e);const tid=dropAt(e.clientX,e.clientY,dragIds);const m=dropMode;clearDrop();
+ if(dragId&&tid)moveMany(dragIds.length?dragIds:[dragId],tid,m);dragId=0;dragIds=[]});
 nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop()});
 
 let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
- if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
+ if(e.pointerType!=='mouse'){
+  /* 新的主指按下说明是新手势，清掉上一轮可能遗漏的触摸记录，否则会被误判成双指缩放 */
+  if(e.isPrimary&&touches.size)touches.clear();
+  touches.set(e.pointerId,pt(e));
+ }
  if(touches.size===2){pan=null;touchDrag=null;clearDrop();centerTimers.forEach(clearTimeout);const [a,b]=[...touches.values()];
   pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
   cv.classList.remove('pan');return}
+ if(touches.size>2){pinch=null;pan=null;return}
  if(e.target.closest('.node'))return;
  /* 刚进入编辑的短暂窗口内，落点因为节点被居中而偏到空白处，不要误判为“点空白结束编辑” */
  if(editing){if(Date.now()<editGrace)return;finish(true)}
@@ -480,6 +514,9 @@ function endPointer(e){touches.delete(e.pointerId);if(touches.size<2)pinch=null;
   pan={id,cx:p.x+r.left,cy:p.y+r.top,x:p.x+r.left,y:p.y+r.top,vx:view.x,vy:view.y};cv.classList.add('pan')}
  if(!touches.size)syncSoon()}
 cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
+/* 触摸在画布外抬起/被系统打断时也要清理触摸记录，避免残留导致单指被当成双指缩放 */
+addEventListener('pointerup',e=>{if(e.pointerType!=='mouse'&&touches.has(e.pointerId))endPointer(e)});
+addEventListener('pointercancel',e=>{if(e.pointerType!=='mouse'&&touches.has(e.pointerId))endPointer(e)});
 addEventListener('blur',resetGestures);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetGestures()});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)))},{passive:false});
