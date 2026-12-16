@@ -97,6 +97,7 @@ const $=id=>document.getElementById(id),cv=$('cv'),stage=$('stage'),nd=$('nd'),l
 function sample(){return mk('思维导图',[
  mk('怎么编辑',[mk('双击节点修改文字'),mk('选中后按 Tab 加子节点'),mk('按 Enter 加同级节点'),mk('拖拽节点到别的节点上可移动')]),
  mk('样式',[mk('**加粗**、*斜体*、~~删除线~~'),mk('行内 `code`'),mk('[链接](https://example.com)'),mk('[x] 复选框')]),
+ mk('图片',[mk('![示意图](https://picsum.photos/seed/mindmap/240/140)'),mk('选中节点后直接粘贴截图（单张 1MB 内）'),mk('或写 ![说明](https://图片直链)')]),
  mk('视图',[mk('滚轮缩放'),mk('拖动空白处平移'),mk('点击圆点折叠 / 展开')]),
  mk('导入导出',[mk('复制 Markdown'),mk('粘贴 Markdown 直接导入')])]);}
 function load(){
@@ -240,7 +241,8 @@ function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1;let ac;
  else if(ac==='parent'){if(r.p)select(r.p.id)}
  else{if(n.fold)toggle(sel);else{const t=(n===root&&mode==='b'&&k==='ArrowLeft')?n.children[Math.ceil(n.children.length/2)]:n.children[0];t&&select(t.id)}}}
 const vert2=()=>mode==='d'||mode==='u';
-function apply(){stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
+function apply(){if(!isFinite(view.x)||!isFinite(view.y)||!isFinite(view.k)||view.k<=0){view.x=0;view.y=0;view.k=1}
+ stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
 /* 把节点移到可视区域正中；visible 区域取 cv 与 visualViewport 的交集，避开软键盘 */
 function centerNode(id){
  const o=els[id];if(!o)return;
@@ -248,6 +250,7 @@ function centerNode(id){
  const vt=vv?vv.offsetTop:r.top,vb=vv?vt+vv.height:r.bottom;
  const top=Math.max(r.top,vt),bot=Math.min(r.bottom,vb);if(bot<=top)return;
  const el=o.el,nx=parseFloat(el.style.left)+el.offsetWidth/2,ny=parseFloat(el.style.top)+el.offsetHeight/2;
+ if(!isFinite(nx)||!isFinite(ny))return;
  view.x+=(r.left+r.right)/2-(r.left+view.x+nx*view.k);
  view.y+=(top+bot)/2-(r.top+view.y+ny*view.k);
  apply()}
@@ -256,6 +259,7 @@ let centerTimers=[];
 function centerSoon(id){centerTimers.forEach(clearTimeout);
  centerTimers=[0,320,640].map(d=>setTimeout(()=>{if(editing&&editing.id===id)centerNode(id)},d))}
 function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-bb.y1;
+ if(!(bw>0)||!(bh>0))return;
  const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
  view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
 function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';try{localStorage.setItem(KEY+'-fit',on?'1':'0')}catch(e){}if(on)fit()}
@@ -450,7 +454,7 @@ let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
  if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
- if(touches.size===2){pan=null;touchDrag=null;centerTimers.forEach(clearTimeout);const [a,b]=[...touches.values()];
+ if(touches.size===2){pan=null;touchDrag=null;clearDrop();centerTimers.forEach(clearTimeout);const [a,b]=[...touches.values()];
   pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
   cv.classList.remove('pan');return}
  if(e.target.closest('.node'))return;
@@ -464,10 +468,19 @@ cv.addEventListener('pointermove',e=>{
   const d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
   const k=Math.min(4,Math.max(.2,pinch.k*d/pinch.d)),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
   view.k=k;view.x=cx-wx*k;view.y=cy-wy*k;apply();suppressTap=Date.now()+400;return}
- if(!pan||e.pointerId!==pan.id)return;view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
+ if(!pan||e.pointerId!==pan.id)return;
+ pan.cx=e.clientX;pan.cy=e.clientY;
+ view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
+/* 一次性清空所有手势状态，避免漏掉的 pointerup 让后续缩放/拖动错乱 */
+function resetGestures(){touches.clear();pan=null;pinch=null;touchDrag=null;clearDrop();cv.classList.remove('pan')}
 function endPointer(e){touches.delete(e.pointerId);if(touches.size<2)pinch=null;
- if(pan&&e.pointerId===pan.id){pan=null;cv.classList.remove('pan')}}
+ if(pan&&e.pointerId===pan.id){pan=null;cv.classList.remove('pan')}
+ /* 双指缩放后抬起一根：剩下那根手指可以接着平移 */
+ if(!pan&&!pinch&&touches.size===1){const id=[...touches.keys()][0],p=[...touches.values()][0],r=cv.getBoundingClientRect();
+  pan={id,cx:p.x+r.left,cy:p.y+r.top,x:p.x+r.left,y:p.y+r.top,vx:view.x,vy:view.y};cv.classList.add('pan')}}
 cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
+addEventListener('blur',resetGestures);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetGestures()});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)))},{passive:false});
 
 function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(root,0);return a}
@@ -509,7 +522,12 @@ $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
-function syncViewport(){const v=visualViewport;if(v){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}if(autoFit)fit()}
+function syncViewport(){const v=visualViewport;
+ /* 手势进行中不重排页面高度，否则 iOS 键盘/地址栏变化会让拖动、缩放突然跳一下 */
+ if(v&&!pan&&!pinch){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}
+ if(pan&&pan.cx!=null)pan={...pan,x:pan.cx,y:pan.cy,vx:view.x,vy:view.y};
+ if(pinch){const [a,b]=[...touches.values()];if(a&&b)pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y}}
+ if(autoFit)fit()}
 const bodySize=document.body.style;
 addEventListener('resize',syncViewport);visualViewport?.addEventListener('resize',syncViewport);visualViewport?.addEventListener('scroll',syncViewport);syncViewport();
 try{mode=localStorage.getItem(KEY+'-m')||'r'}catch(e){}
