@@ -92,9 +92,9 @@ function load(){
  if(Array.isArray(d)&&d.length)maps=d.map(m=>m&&m.root?m:{name:'导图',root:m});
  else if(d&&d.children)maps=[{name:'思维导图',root:d}];
  else maps=[mkMap()];
- cur=0;root=maps[cur].root;fixUid();sel=root.id;}
+ cur=0;try{cur=+localStorage.getItem(KEY+'-cur')||0}catch(e){}if(!maps[cur])cur=0;root=maps[cur].root;fixUid();sel=root.id;}
 function fixUid(){uid=0;maps.forEach((m,i)=>(function w(n){uid=Math.max(uid,n.id);n.children.forEach(w)})(i===cur?root:m.root));}
-function save(){maps[cur].root=root;try{localStorage.setItem(KEY,JSON.stringify(maps))}catch(e){}if(!syncing){dirty=true;try{localStorage.setItem(KEY+'-dirty','1')}catch(e){}}}
+function save(){maps[cur].root=root;refreshMaps();try{localStorage.setItem(KEY,JSON.stringify(maps));localStorage.setItem(KEY+'-cur',cur)}catch(e){}if(!syncing){dirty=true;try{localStorage.setItem(KEY+'-dirty','1')}catch(e){}}}
 function markSynced(){dirty=false;try{localStorage.removeItem(KEY+'-dirty')}catch(e){}}
 function mkMap(name){return{name:name||'未命名导图',root:mk('新思维导图')}}
 async function api(path,opt={}){
@@ -107,14 +107,17 @@ function syncBtn(state){
 async function login(){
  const u=prompt('账号（邮箱）');if(!u)return;const p=prompt('密码');if(p===null)return;
  try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({username:u.trim(),password:p})});
-  token=d.p_token;account=u.trim();try{localStorage.setItem(TOKEN_KEY,token);localStorage.setItem(USER_KEY,account)}catch(e){}authUI();msg('登录成功');dirty?await cloudPush():await pullMaps()}
+  token=d.p_token;account=u.trim();try{localStorage.setItem(TOKEN_KEY,token);localStorage.setItem(USER_KEY,account)}catch(e){}authUI();msg('登录成功');await pullMaps()}
  catch(e){msg(e.message||'登录失败')}}
 function validMaps(a){return Array.isArray(a)&&a.length&&a.every(m=>m&&Array.isArray(m.root?.children))}
 async function pullMaps(){
  if(!token)return;syncBtn(1);try{const d=await api('/api/mindmaps');
-  if(validMaps(d.maps)){syncing=true;maps=d.maps;cur=0;root=maps[0].root;fixUid();sel=root.id;hist=[];fut=[];save();syncing=false;markSynced();refreshMaps();render();fit()}
-  else{msg('云端暂无导图，已上传本地');await cloudPush()}
-  syncBtn(2)
+  const cloud=validMaps(d.maps)?d.maps:[];
+  const seen=new Set(),merged=[];
+  maps.concat(cloud).forEach(m=>{const k=m.id||m.root.id+'|'+m.root.text;if(!seen.has(k)){seen.add(k);merged.push(m)}});
+  maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];
+  syncing=true;done();syncing=false;fit();
+  if(JSON.stringify(merged)!==JSON.stringify(cloud)){msg('已同步');await cloudPush()}else{markSynced();syncBtn(2)}
  }catch(e){syncBtn(0);if(/登录|过期|无效/.test(e.message)){token='';try{localStorage.removeItem(TOKEN_KEY)}catch(x){}authUI()}msg(e.message)}}
 async function cloudPush(){
  if(!token||syncing)return;syncBtn(1);
@@ -203,7 +206,7 @@ function zoomAt(px,py,f){const nk=Math.min(4,Math.max(.2,view.k*f));f=nk/view.k;
 function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').textContent='',1800)}
 
 /* ---------- map management & local file ---------- */
-function refreshMaps(){const s=$('maps');s.innerHTML=maps.map((m,i)=>`<option value="${i}">${esc(m.name||'导图 '+(i+1))}</option>`).join('');s.value=cur}
+function refreshMaps(){const s=$('maps');s.innerHTML=maps.map((m,i)=>`<option value="${i}">${esc(m.root.text||'导图 '+(i+1))}</option>`).join('');s.value=cur}
 function switchMap(i){i=+i;if(!maps[i]||i===cur)return;save();cur=i;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
 function newMap(){save();maps.push(mkMap('新导图 '+(maps.length+1)));cur=maps.length-1;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
 function delMap(){if(maps.length<2)return msg('至少保留一张导图');if(!confirm('删除当前导图？不可撤销'))return;
@@ -284,7 +287,7 @@ nd.addEventListener('click',e=>{const id=nid(e);if(!id||editing)return;
  if(e.target.closest('.tog')){toggle(id);return}
  if(e.target.closest('.add')){addChild(id);return}
  if(e.target.closest('a'))return;select(id)});
-let suppressDbl=0,suppressTap=0,touchDrag=null;
+let suppressDbl=0,suppressTap=0,touchDrag=null,tapT=0,tapId=0;
 const dropAt=(x,y,id)=>{const el=document.elementFromPoint(x,y)?.closest('.node');
  const tid=el?+el.dataset.id:0;document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'));
  if(tid&&tid!==id&&!isDesc(find(id).n,tid)){els[tid].el.classList.add('drop');return tid}return 0};
@@ -299,7 +302,10 @@ nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
  if(td.moved){const tid=dropAt(e.clientX,e.clientY,td.id);document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'));
   if(tid){moveTo(td.id,tid);suppressDbl=Date.now()}else render();return}
  if(editing)return;
- suppressDbl=Date.now();e.preventDefault();select(td.id);edit(td.id)});
+ e.preventDefault();select(td.id);
+ const now=Date.now();
+ if(now-tapT<350&&tapId===td.id){tapT=0;tapId=0;suppressDbl=now;edit(td.id)}
+ else{tapT=now;tapId=td.id}});
 nd.addEventListener('pointercancel',()=>{touchDrag=null;document.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'))});
 nd.addEventListener('dblclick',e=>{if(Date.now()-suppressDbl<600)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
 let dragId=0;
@@ -360,7 +366,7 @@ $('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
-$('bLogin').onclick=()=>{if(!token)return login();dirty?cloudPush():pullMaps()};
+$('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bDel','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
@@ -373,7 +379,7 @@ $('lay').onchange=e=>{mode=e.target.value;try{localStorage.setItem(KEY+'-m',mode
 load();try{const L=localStorage.getItem(KEY+'-lvl');if(L!==null){$('lvl').value=L;if(L!=='')foldLevel(+L)}}catch(e){}
 refreshMaps();render();fit();
 try{token=localStorage.getItem(TOKEN_KEY)||localStorage.getItem('p_token')||'';account=localStorage.getItem(USER_KEY)||'';if(!localStorage.getItem(TOKEN_KEY)&&token)localStorage.setItem(TOKEN_KEY,token)}catch(e){}
-authUI();if(token){try{dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){};dirty?cloudPush():pullMaps()}
+authUI();if(token){try{dirty=localStorage.getItem(KEY+'-dirty')==='1'}catch(e){};pullMaps()}
 try{if(localStorage.getItem(KEY+'-fit')==='1')setFit(true)}catch(e){}
 </script>
 </body>
