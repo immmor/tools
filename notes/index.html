@@ -241,6 +241,20 @@ function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1;let ac;
  else{if(n.fold)toggle(sel);else{const t=(n===root&&mode==='b'&&k==='ArrowLeft')?n.children[Math.ceil(n.children.length/2)]:n.children[0];t&&select(t.id)}}}
 const vert2=()=>mode==='d'||mode==='u';
 function apply(){stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
+/* 把节点移到可视区域正中；visible 区域取 cv 与 visualViewport 的交集，避开软键盘 */
+function centerNode(id){
+ const o=els[id];if(!o)return;
+ const r=cv.getBoundingClientRect(),vv=window.visualViewport;
+ const vt=vv?vv.offsetTop:r.top,vb=vv?vt+vv.height:r.bottom;
+ const top=Math.max(r.top,vt),bot=Math.min(r.bottom,vb);if(bot<=top)return;
+ const el=o.el,nx=parseFloat(el.style.left)+el.offsetWidth/2,ny=parseFloat(el.style.top)+el.offsetHeight/2;
+ view.x+=(r.left+r.right)/2-(r.left+view.x+nx*view.k);
+ view.y+=(top+bot)/2-(r.top+view.y+ny*view.k);
+ apply()}
+/* 软键盘弹出/视口变化是异步的，稍后再校正几次；用户已结束编辑或开始拖动画布则跳过 */
+let centerTimers=[];
+function centerSoon(id){centerTimers.forEach(clearTimeout);
+ centerTimers=[0,320,640].map(d=>setTimeout(()=>{if(editing&&editing.id===id)centerNode(id)},d))}
 function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-bb.y1;
  const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
  view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
@@ -351,7 +365,7 @@ function edit(id,isNew){
   if(!f)return document.execCommand('insertText',false,e.clipboardData.getData('text').replace(/\s*\n\s*/g,' '));
   const st=editing;imgSrc(f).then(src=>{if(!src||editing!==st)return;
    imgs.push(src);document.execCommand('insertText',false,`![图片](本地图片${imgs.length-1})`);layout()})};
- layout();}
+ layout();if(matchMedia('(pointer:coarse)').matches)centerSoon(id);}
 function finish(save_,then){
  if(!editing)return;const {id,isNew,old,imgs}=editing;editing=null;
  const o=els[id],t=o&&o.el.querySelector('.t');let txt=t?domText(t):old;
@@ -433,6 +447,7 @@ nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop()});
 let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
+ centerTimers.forEach(clearTimeout);
  if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
  if(touches.size===2){pan=null;touchDrag=null;const [a,b]=[...touches.values()];
   pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
