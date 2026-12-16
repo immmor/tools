@@ -66,7 +66,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <select id="lvl"><option value="">展开层级</option><option value="99">全部展开</option><option value="1">到第 1 层</option><option value="2">到第 2 层</option><option value="3">到第 3 层</option><option value="0">仅根节点</option></select>
   <select id="lay" title="布局方向"><option value="r">布局：向右</option><option value="l">布局：向左</option><option value="b">布局：左右双向</option><option value="d">布局：向下</option><option value="u">布局：向上</option></select>
   <span class="sp"></span>
-  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bDel">删除</button>
+  <button id="bChild">子节点</button><button id="bSib">同级</button><button id="bEdit">编辑</button><button id="bDel">删除</button><button id="bMulti" title="多选多个节点，可一起拖动">多选</button>
   <span class="sp"></span>
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <span class="sp"></span>
@@ -74,7 +74,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
-<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　手机长按节点＝多选　拖动节点到另一节点上＝移动（多选后一起拖）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
+<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
 <script>
 const COL=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
@@ -100,7 +100,9 @@ function load(){
 function fixUid(){uid=0;maps.forEach((m,i)=>(function w(n){uid=Math.max(uid,n.id);n.children.forEach(w)})(i===cur?root:m.root));}
 function save(){maps[cur].root=root;refreshMaps();try{localStorage.setItem(KEY,JSON.stringify(maps));localStorage.setItem(KEY+'-cur',cur)}catch(e){}if(!syncing){dirty=true;try{localStorage.setItem(KEY+'-dirty','1')}catch(e){}}}
 function markSynced(){dirty=false;try{localStorage.removeItem(KEY+'-dirty')}catch(e){}}
-function mkMap(name){return{mid:gid(),name:name||'未命名导图',root:mk('新思维导图')}}
+/* 本地内容改动时打时间戳，用于多设备合并时判断哪边更新 */
+function touch(){if(!syncing&&maps[cur])maps[cur].updated=Date.now()}
+function mkMap(name){return{mid:gid(),name:name||'未命名导图',updated:Date.now(),root:mk('新思维导图')}}
 const normRoot=n=>[n.text,(n.children||[]).map(normRoot)];
 function hstr(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),0x01000193);return(h>>>0).toString(36)}
 const gid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -130,12 +132,24 @@ async function pullMaps(){
   const {list:cloud,del:cdel}=splitData(d.maps);
   Object.keys(cdel).forEach(k=>{if(!dels[k])dels[k]=cdel[k]});
   pruneDels();
-  const seen=new Set(),merged=[];
-  maps.concat(cloud).forEach(m=>{const k=midKey(m);if(dels[k]||seen.has(k))return;seen.add(k);merged.push(m)});
+  const merged=[],at={};let conflict=false;
+  const add=m=>{const k=midKey(m);if(dels[k])return;const i=at[k];
+   if(i===undefined){at[k]=merged.length;merged.push(m);return}
+   const a=merged[i];if(a===m)return;
+   const ha=hstr(JSON.stringify(normRoot(a.root))),hb=hstr(JSON.stringify(normRoot(m.root)));
+   if(ha===hb){if((m.updated||0)>(a.updated||0))merged[i]=m;return}
+   const ta=a.updated||0,tb=m.updated||0;
+   if(tb>ta){merged[i]=m;at[k]=i;return}
+   if(tb<ta)return;
+   /* 两边都没有可信时间戳且内容不同：都保留，云端那份改成独立 mid 的副本 */
+   m.mid=gid();m.name=(m.name||a.name||'导图')+'（副本）';at[m.mid]=merged.length;merged.push(m);conflict=true};
+  maps.concat(cloud).forEach(add);
   if(!merged.length)merged.push(mkMap());
   maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];
   syncing=true;done();syncing=false;fit();
-  if(JSON.stringify(packData())!==JSON.stringify(d.maps)){msg('已同步');await cloudPush()}else{markSynced();syncBtn(2)}
+  if(JSON.stringify(packData())!==JSON.stringify(d.maps)){
+   msg(conflict?'发现版本冲突，已保留「副本」，确认后删除即可':'已同步');await cloudPush()
+  }else{markSynced();syncBtn(2)}
  }catch(e){syncBtn(0);if(/登录|过期|无效/.test(e.message)){token='';try{localStorage.removeItem(TOKEN_KEY)}catch(x){}authUI()}msg(e.message)}}
 async function cloudPush(btn,bad){
  if(!token||syncing)return;btn=btn||$('bLogin');syncBtn(1,btn);
@@ -239,20 +253,27 @@ function openFile(f){const r=new FileReader();r.onload=()=>{try{
  const ok=list.map(m=>m&&m.root&&Array.isArray(m.root.children)?{mid:m.mid||gid(),name:m.name||'导入导图',root:m.root}
   :(m&&Array.isArray(m.children)?{mid:gid(),name:'导入导图',root:m}:null)).filter(Boolean);
  if(!ok.length)throw 0;
- save();maps=ok;ok.forEach(m=>delete dels[m.mid]);saveDels();cur=0;root=maps[0].root;
+ save();maps=ok;ok.forEach(m=>{m.updated=Date.now();delete dels[m.mid]});saveDels();cur=0;root=maps[0].root;
  fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();msg('已打开本地导图');
  }catch(e){msg('文件格式无效')}};r.readAsText(f)}
 
 /* ---------- history & mutations ---------- */
 const snap=()=>JSON.stringify(root);
-function push(){hist.push(snap());if(hist.length>100)hist.shift();fut=[]}
-function restore(s){root=JSON.parse(s);fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
+function push(){touch();hist.push(snap());if(hist.length>100)hist.shift();fut=[]}
+function restore(s){root=JSON.parse(s);touch();fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
 function undo(){if(!hist.length)return;fut.push(snap());restore(hist.pop())}
 function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
 function done(){render();save();if(autoFit)fit()}
 function addChild(id){const r=find(id);push();r.n.fold=false;const c=mk('新节点');r.n.children.push(c);sel=c.id;done();edit(c.id,true)}
 function addSib(id){const r=find(id);if(!r.p)return addChild(id);push();const c=mk('新节点');r.p.children.splice(r.i+1,0,c);sel=c.id;done();edit(c.id,true)}
-function del(id){const r=find(id);if(!r)return;if(!r.p)return msg('根节点不能删除，要删整张导图请用「删除导图」');push();r.p.children.splice(r.i,1);sel=(r.p.children[r.i]||r.p.children[r.i-1]||r.p).id;done()}
+function del(id){
+ const base=sels.size>1?[...sels]:[id];
+ const set=new Set(base.filter(x=>x!==root.id&&find(x)));
+ const tops=[...set].filter(x=>{let p=find(x).p;while(p){if(set.has(p.id))return false;p=find(p.id).p}return true});
+ if(!tops.length)return msg('根节点不能删除，要删整张导图请用「删除导图」');
+ const fr=tops.map(x=>find(x)),anchor=fr[0].p,ai=fr[0].i;
+ push();fr.forEach(r=>{const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1)});
+ sel=(anchor.children[ai]||anchor.children[ai-1]||anchor).id;sels=new Set([sel]);done()}
 function toggle(id){const r=find(id);if(!r.n.children.length)return;push();r.n.fold=!r.n.fold;done()}
 function moveMany(ids,tid){const b=find(tid);if(!b)return;
  const set=new Set(ids.filter(id=>id!==tid&&find(id)&&find(id).p));if(!set.size)return;
@@ -270,7 +291,6 @@ function foldLevel(L){(function w(n,d){n.fold=n.children.length>0&&d>=L;n.childr
 function setLevel(L){push();foldLevel(L);done();fit()}
 function select(id,add){
  if(!els[id])return;
- if(!add)selMode=false;
  if(add===2){const r=find(id),a=find(sel);
   if(r&&a&&r.p&&a.p&&r.p===a.p){const i=Math.min(a.i,r.i),j=Math.max(a.i,r.i);sels=new Set(r.p.children.slice(i,j+1).map(c=>c.id))}
   else sels=new Set([id]);
@@ -279,6 +299,10 @@ function select(id,add){
  if(!sels.size)sels=new Set([id]);
  sel=sels.has(id)?id:[...sels][0];syncSel()}
 function syncSel(){document.querySelectorAll('.node').forEach(e=>e.classList.toggle('sel',sels.has(+e.dataset.id)))}
+function setMulti(on){
+ selMode=on;$('bMulti').classList.toggle('on',on);
+ if(on){if(!sels.size)sels=new Set([sel]);msg('多选模式：点按节点加选，按住任一选中节点拖动可一起移动')}
+ else{sel=sels.has(sel)?sel:[...sels][0]||sel;sels=new Set([sel]);syncSel();msg('已退出多选')}}
 const topSel=()=>[...sels].filter(id=>find(id)&&find(id).p).filter(id=>{let p=find(id).p;while(p){if(sels.has(p.id))return false;p=find(p.id).p}return true});
 const clearDrop=()=>document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
 
@@ -327,8 +351,8 @@ nd.addEventListener('click',e=>{const id=nid(e);if(!id||editing||Date.now()-supp
  if(e.target.closest('.tog')){toggle(id);return}
  if(e.target.closest('.add')){addChild(id);return}
  if(e.target.closest('a'))return;
- select(id,e.shiftKey?2:(e.ctrlKey||e.metaKey?1:0))});
-let suppressDbl=0,suppressTap=0,suppressClick=0,touchDrag=null,tapT=0,tapId=0,lpTimer=0,lpFired=false;
+ select(id,(selMode||e.ctrlKey||e.metaKey)?1:e.shiftKey?2:0)});
+let suppressDbl=0,suppressTap=0,suppressClick=0,touchDrag=null,tapT=0,tapId=0;
 const dropAt=(x,y,ids)=>{ids=ids&&ids.length?ids:[0];const el=document.elementFromPoint(x,y)?.closest('.node');
  const tid=el?+el.dataset.id:0;clearDrop();
  if(tid&&!ids.includes(tid)&&!ids.some(id=>find(id)&&isDesc(find(id).n,tid))){els[tid].el.classList.add('drop');return tid}return 0};
@@ -336,21 +360,13 @@ const dragList=id=>sels.has(id)?topSel():[id];
 nd.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||editing||touches.size>1)return;
  const id=nid(e);if(!id||e.target.closest('.tog,.add,a'))return;
  if(!selMode&&!sels.has(id))select(id);
- touchDrag={id,x:e.clientX,y:e.clientY,moved:false};
- clearTimeout(lpTimer);lpFired=false;
- lpTimer=setTimeout(()=>{if(!touchDrag||touchDrag.moved)return;
-  select(id);selMode=true;lpFired=true;tapT=0;tapId=0;
-  msg('多选：点按其它节点加选，拖动一起移动，点空白退出')},450);
- nd.setPointerCapture(e.pointerId)});
+ touchDrag={id,x:e.clientX,y:e.clientY,moved:false};nd.setPointerCapture(e.pointerId)});
 nd.addEventListener('pointermove',e=>{if(!touchDrag||touches.size>1)return;
  if(!touchDrag.moved&&Math.hypot(e.clientX-touchDrag.x,e.clientY-touchDrag.y)<8)return;
- clearTimeout(lpTimer);touchDrag.moved=true;
- dropAt(e.clientX,e.clientY,dragList(touchDrag.id))});
+ touchDrag.moved=true;dropAt(e.clientX,e.clientY,dragList(touchDrag.id))});
 nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
- clearTimeout(lpTimer);
  const td=touchDrag;touchDrag=null;if(!td||Date.now()<suppressTap)return;
  suppressClick=Date.now();
- if(lpFired&&!td.moved){lpFired=false;return}
  if(td.moved){const ids=dragList(td.id);const tid=dropAt(e.clientX,e.clientY,ids);clearDrop();
   if(tid){moveMany(ids,tid);suppressDbl=Date.now()}else render();return}
  if(editing)return;
@@ -360,8 +376,7 @@ nd.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')return;
  const now=Date.now();
  if(now-tapT<350&&tapId===td.id){tapT=0;tapId=0;suppressDbl=now;edit(td.id)}
  else{tapT=now;tapId=td.id}});
-nd.addEventListener('pointercancel',()=>{clearTimeout(lpTimer);lpFired=false;touchDrag=null;clearDrop()});
-nd.addEventListener('contextmenu',e=>{if(e.target.closest('.node'))e.preventDefault()});
+nd.addEventListener('pointercancel',()=>{touchDrag=null;clearDrop()});
 nd.addEventListener('dblclick',e=>{if(Date.now()-suppressDbl<600)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add')){select(id);edit(id)}});
 let dragId=0,dragIds=[];
 nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing){e.preventDefault();return}
@@ -378,11 +393,11 @@ let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
  if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
- if(touches.size===2){pan=null;touchDrag=null;clearTimeout(lpTimer);lpFired=false;const [a,b]=[...touches.values()];
+ if(touches.size===2){pan=null;touchDrag=null;const [a,b]=[...touches.values()];
   pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
   cv.classList.remove('pan');return}
  if(e.target.closest('.node'))return;if(editing)finish(true);
- if(selMode){selMode=false;sels=new Set([sel]);syncSel()}
+ if(selMode){setMulti(false)}
  pan={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.setPointerCapture(e.pointerId);cv.classList.add('pan')});
 cv.addEventListener('pointermove',e=>{
  if(pinch&&touches.has(e.pointerId)){touches.set(e.pointerId,pt(e));const [a,b]=[...touches.values()];
@@ -422,13 +437,14 @@ $('bFit').onclick=()=>setFit(!autoFit);
 $('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{localStorage.setItem(KEY+'-lvl',e.target.value)}catch(x){}}else try{localStorage.removeItem(KEY+'-lvl')}catch(x){}};
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
 $('bEdit').onclick=()=>edit(sel);$('bDel').onclick=()=>del(sel);
+$('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bDel','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;if(v){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}if(autoFit)fit()}
 const bodySize=document.body.style;
 addEventListener('resize',syncViewport);visualViewport?.addEventListener('resize',syncViewport);visualViewport?.addEventListener('scroll',syncViewport);syncViewport();
