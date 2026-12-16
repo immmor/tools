@@ -40,7 +40,7 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .t code{background:color-mix(in srgb,var(--fg) 12%,transparent);padding:0 4px;border-radius:3px;font-size:.92em}
 .t a{color:var(--acc)}
 .t img{display:block;max-width:220px;max-height:160px;border-radius:4px;margin:2px 0;pointer-events:none}
-.tog{position:absolute;top:50%;transform:translateY(-50%);width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--c);background:var(--bg);color:var(--c);font-size:7px;line-height:8px;text-align:center;padding:0;cursor:pointer}
+.tog{position:absolute;top:50%;transform:translateY(-50%);width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--c);background:var(--bg);color:var(--c);font-size:6px;line-height:8px;text-align:center;padding:0;cursor:pointer}
 .tog.tr{right:-12px;left:auto}
 .tog.tl{left:-12px;right:auto}
 /* 父枝按钮 .p 在靠父节点一侧，子枝按钮 .c 在子节点一侧；方向由节点上的 cs-* 类决定 */
@@ -71,7 +71,7 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .node.cs-u .add{left:50%;right:auto;margin-left:-11px;bottom:auto;top:-34px;transform:none}
 .hint{flex:none;padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--mut);border-top:1px solid var(--bd);background:var(--pn);overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4px;background:var(--bg)}
-@media(max-width:640px){.bar{gap:5px;padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px}.bar button,.bar select{font-size:12px;padding:5px 8px}}
+@media(max-width:640px){.bar{gap:5px;padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px}.bar button,.bar select{font-size:12px;padding:5px 8px}.node{font-size:16px}.node.d0{font-size:22px}}
 @media(pointer:coarse){.bar button,.bar select{min-height:34px}.tog{width:16px;height:16px;font-size:8px;line-height:11px}.tog.tr{right:-17px;left:auto}.tog.tl{left:-17px;right:auto}.node.cs-r .tog.c{right:-17px;left:auto}.node.cs-r .tog.p{left:-17px;right:auto}.node.cs-l .tog.c{left:-17px;right:auto}.node.cs-l .tog.p{right:-17px;left:auto}.node.cs-d .tog.c,.node.cs-u .tog.c,.node.cs-d .tog.p,.node.cs-u .tog.p{margin-left:-8px}.node.cs-d .tog.c{bottom:-17px}.node.cs-d .tog.p{top:-17px}.node.cs-u .tog.c{top:-17px}.node.cs-u .tog.p{bottom:-17px}.add{width:30px;height:30px;left:calc(100% + 9px)}.node.L .add{right:calc(100% + 9px)}.node:has(.tog) .add{left:calc(100% + 17px)}.node.L:has(.tog) .add{left:auto;right:calc(100% + 17px)}.node.cs-d .add{margin-left:-15px;bottom:-47px;left:50%;right:auto;top:auto}.node.cs-u .add{margin-left:-15px;top:-47px;left:50%;right:auto;bottom:auto}.add::before{width:15px;height:15px;background-size:15px 2px,2px 15px}.brk{width:30px;height:30px;left:calc(100% + 9px)}.brk svg{width:16px;height:16px}.node.L .brk{right:calc(100% + 9px)}.node:has(.tog) .brk{left:calc(100% + 17px)}.node.L:has(.tog) .brk{left:auto;right:calc(100% + 17px)}}
 @media(min-width:1400px){.bar{gap:8px;padding:10px 16px}.bar button,.bar select{font-size:14px;padding:7px 14px}}
 </style>
@@ -189,8 +189,14 @@ function rich(s){let h=esc(s);
 /* ---------- render & layout ---------- */
 /* 左右双向布局下根节点两侧分别折叠：lf=左侧折叠，rf=右侧折叠 */
 const biSplit=n=>{const len=n.children.length,m=Math.ceil(len/2);return{m,r:n.children.slice(0,m),l:n.children.slice(m)}};
-/* 当前视图顶层节点：点了父侧按钮聚焦某节点时，从它自己的子树开始画，父节点和同级都被隐藏 */
-const topNode=()=>{if(root&&root.solo){const r=find(root.solo);if(r)return r.n;delete root.solo}return root};
+/* 聚焦历史栈：点父侧按钮聚焦当前分支，再点返回上一层聚焦，最后才回到完整导图 */
+const soloStack=()=>{const s=root&&root.solo;return Array.isArray(s)?s:(s?[s]:[])};
+const setSolo=st=>{if(st&&st.length)root.solo=st;else delete root.solo};
+/* 当前视图顶层节点：聚焦时从它自己的子树开始画，父节点和同级都被隐藏 */
+const topNode=()=>{
+ const st=soloStack();if(!st.length)return root;
+ for(let i=st.length-1;i>=0;i--){const r=find(st[i]);if(r)return r.n;st.splice(i,1)}
+ setSolo(st);return root};
 function render(){
  if(!sels.has(sel))sels=new Set([sel]);
  nd.innerHTML='';els={};
@@ -200,7 +206,8 @@ function render(){
  (function m(n,d,col){meta.set(n.id,{d,col});n.children.forEach((c,i)=>m(c,d+1,d===0?COL[i%COL.length]:col))})(root,0,'var(--fg)');
  /* 聚焦分支时左侧按钮显示被隐藏的节点总数 */
  const cnt=n=>1+n.children.reduce((a,c)=>a+cnt(c),0);
- const hiddenCnt=root.solo?cnt(root)-cnt(top):0;
+ const soloLen=soloStack().length;
+ const hiddenCnt=soloLen?cnt(root)-cnt(top):0;
  (function w(n,d,col){
   const st=meta.get(n.id)||{d,col},sd=st.d,scl=st.col;
   const el=document.createElement('div');el.className='node d'+Math.min(sd,3)+(sels.has(n.id)?' sel':'');el.dataset.id=n.id;
@@ -211,7 +218,7 @@ function render(){
    if(r.length)tog+=`<button class="tog tr" data-side="r" title="折叠右侧子节点">${(n.fold||n.rf)?m:''}</button>`;
    if(l.length)tog+=`<button class="tog tl" data-side="l" title="折叠左侧子节点">${(n.fold||n.lf)?l.length:''}</button>`;
   }else{
-   if(n!==root)tog+=`<button class="tog p" data-act="p" title="${root.solo&&n===top?`显示全部（已隐藏 ${hiddenCnt} 个节点）`:'只保留当前分支（再点恢复）'}">${root.solo&&n===top?hiddenCnt:''}</button>`;
+   if(n!==root)tog+=`<button class="tog p" data-act="p" title="${soloLen&&n===top?`${soloLen>1?'返回上一级聚焦':'显示全部'}（已隐藏 ${hiddenCnt} 个节点）`:'只保留当前分支（再点恢复）'}">${soloLen&&n===top?hiddenCnt:''}</button>`;
    if(n.children.length)tog+=`<button class="tog c" data-act="c" title="折叠子节点">${n.fold?n.children.length:''}</button>`;
   }
   el.innerHTML='<span class="t">'+rich(n.text)+'</span><button class="brk" title="换行"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 6v6a3 3 0 0 1-3 3H6"/><path d="M10 11l-4 4 4 4"/></svg></button><button class="add" title="添加子节点">+</button>'+tog;
@@ -366,11 +373,13 @@ function toggleSide(id,side){const r=find(id);if(!r)return;push();const n=r.n,ke
  if(n.fold){n.fold=false;n.lf=side!=='l';n.rf=side!=='r'}
  else n[key]=!n[key];
  done()}
-/* 父侧按钮：只看当前分支（连同其父节点、所有同级和上级其它分支一起隐藏）；再点恢复完整导图 */
+/* 父侧按钮：只看当前分支；再点回到上一层聚焦状态，全部退回后才恢复完整导图 */
 function foldSiblings(id){
  const r=find(id);if(!r||!r.p)return;
  push();
- if(root.solo===id)delete root.solo;else root.solo=id;
+ const st=soloStack();
+ if(st[st.length-1]===id)st.pop();else st.push(id);
+ setSolo(st);
  sel=id;sels=new Set([id]);done()}
 function moveMany(ids,tid,dropDir='in'){const b=find(tid);if(!b)return;
  const set=new Set(ids.filter(id=>id!==tid&&find(id)&&find(id).p));if(!set.size)return;
