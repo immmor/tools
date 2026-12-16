@@ -81,7 +81,8 @@ let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
 let root=null,sel=0,editing=null,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
 let maps=[],cur=0,autoFit=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
-let token='',account='',syncing=false,syncState=0,syncTimer2=0,dirty=false;
+let token='',account='',syncing=false,dirty=false,dels={};
+try{dels=JSON.parse(localStorage.getItem(KEY+'-del'))||{}}catch(e){}
 const $=id=>document.getElementById(id),cv=$('cv'),stage=$('stage'),nd=$('nd'),lk=$('lk');
 
 function sample(){return mk('思维导图',[
@@ -104,32 +105,41 @@ const normRoot=n=>[n.text,(n.children||[]).map(normRoot)];
 function hstr(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),0x01000193);return(h>>>0).toString(36)}
 const gid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const midKey=m=>m.mid||(m.mid='h'+hstr(JSON.stringify(normRoot(m.root))));
+/* 墓碑：记住已删除的导图 mid，防止其它设备/标签页把云端副本又合并回来 */
+const saveDels=()=>{try{localStorage.setItem(KEY+'-del',JSON.stringify(dels))}catch(e){}};
+const pruneDels=()=>{const t=Date.now()-2592e6;let ch=false;Object.keys(dels).forEach(k=>{if(!(dels[k]>t)){delete dels[k];ch=true}});if(ch)saveDels()};
+function splitData(a){const list=[],del={};
+ (Array.isArray(a)?a:[]).forEach(m=>{if(!m)return;if(m.del&&!m.root)Object.assign(del,m.del);else if(Array.isArray(m.root?.children))list.push(m)});
+ return{list,del}}
+const packData=()=>Object.keys(dels).length?maps.concat([{del:dels}]):maps;
 async function api(path,opt={}){
  const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opt.headers||{})}});
  const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.message||d.msg||'请求失败');return d}
 function authUI(){$('bLogin').textContent=token?'同步':'登录';$('bLogin').title=account?'已登录：'+account:'登录并同步';$('bLogout').hidden=!token}
-function syncBtn(state){
- clearTimeout(syncTimer2);syncState=state;const b=$('bLogin');b.classList.toggle('syncing',state===1);b.classList.toggle('synced',state===2);
- if(state===2)syncTimer2=setTimeout(()=>syncBtn(0),3000)}
+function syncBtn(state,b=$('bLogin')){
+ clearTimeout(b._t);b.classList.toggle('syncing',state===1);b.classList.toggle('synced',state===2);
+ if(state===2)b._t=setTimeout(()=>syncBtn(0,b),3000)}
 async function login(){
  const u=prompt('账号（邮箱）');if(!u)return;const p=prompt('密码');if(p===null)return;
  syncBtn(1);
  try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({username:u.trim(),password:p})});
   token=d.p_token;account=u.trim();try{localStorage.setItem(TOKEN_KEY,token);localStorage.setItem(USER_KEY,account)}catch(e){}authUI();syncBtn(2);msg('登录成功');await pullMaps()}
  catch(e){syncBtn(0);msg(e.message||'登录失败')}}
-function validMaps(a){return Array.isArray(a)&&a.length&&a.every(m=>m&&Array.isArray(m.root?.children))}
 async function pullMaps(){
  if(!token)return;syncBtn(1);try{const d=await api('/api/mindmaps');
-  const cloud=validMaps(d.maps)?d.maps:[];
+  const {list:cloud,del:cdel}=splitData(d.maps);
+  Object.keys(cdel).forEach(k=>{if(!dels[k])dels[k]=cdel[k]});
+  pruneDels();
   const seen=new Set(),merged=[];
-  maps.concat(cloud).forEach(m=>{const k=midKey(m);if(!seen.has(k)){seen.add(k);merged.push(m)}});
+  maps.concat(cloud).forEach(m=>{const k=midKey(m);if(dels[k]||seen.has(k))return;seen.add(k);merged.push(m)});
+  if(!merged.length)merged.push(mkMap());
   maps=merged;cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];
   syncing=true;done();syncing=false;fit();
-  if(JSON.stringify(merged)!==JSON.stringify(cloud)){msg('已同步');await cloudPush()}else{markSynced();syncBtn(2)}
+  if(JSON.stringify(packData())!==JSON.stringify(d.maps)){msg('已同步');await cloudPush()}else{markSynced();syncBtn(2)}
  }catch(e){syncBtn(0);if(/登录|过期|无效/.test(e.message)){token='';try{localStorage.removeItem(TOKEN_KEY)}catch(x){}authUI()}msg(e.message)}}
-async function cloudPush(){
- if(!token||syncing)return;syncBtn(1);
- try{await api('/api/mindmaps',{method:'PUT',body:JSON.stringify({p_token:token,maps})});markSynced();syncBtn(2)}catch(e){syncBtn(0);msg('同步失败：'+e.message)}}
+async function cloudPush(btn,bad){
+ if(!token||syncing)return;btn=btn||$('bLogin');syncBtn(1,btn);
+ try{await api('/api/mindmaps',{method:'PUT',body:JSON.stringify({p_token:token,maps:packData()})});markSynced();syncBtn(2,btn)}catch(e){syncBtn(0,btn);msg((bad||'同步失败')+'：'+e.message)}}
 function find(id,n=root,p=null){if(n.id===id)return{n,p,i:p?p.children.indexOf(n):0};for(const c of n.children){const r=find(id,c,n);if(r)return r}return null}
 const isDesc=(a,b)=>!!find(b,a);
 
@@ -218,7 +228,8 @@ function refreshMaps(){const s=$('maps');s.innerHTML=maps.map((m,i)=>`<option va
 function switchMap(i){i=+i;if(!maps[i]||i===cur)return;save();cur=i;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
 function newMap(){save();maps.push(mkMap('新导图 '+(maps.length+1)));cur=maps.length-1;root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
 function delMap(){if(maps.length<2)return msg('至少保留一张导图');if(!confirm('删除当前导图？不可撤销'))return;
- maps.splice(cur,1);cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit()}
+ const mid=midKey(maps[cur]);maps.splice(cur,1);cur=Math.min(cur,maps.length-1);root=maps[cur].root;fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();
+ dels[mid]=Date.now();saveDels();if(token)cloudPush($('bDelMap'),'删除失败')}
 function saveFile(){save();const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(maps,null,2)],{type:'application/json'}));
  a.download='思维导图-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg('已保存导图到本地')}
@@ -227,7 +238,7 @@ function openFile(f){const r=new FileReader();r.onload=()=>{try{
  const ok=list.map(m=>m&&m.root&&Array.isArray(m.root.children)?{mid:m.mid||gid(),name:m.name||'导入导图',root:m.root}
   :(m&&Array.isArray(m.children)?{mid:gid(),name:'导入导图',root:m}:null)).filter(Boolean);
  if(!ok.length)throw 0;
- save();maps=ok;cur=0;root=maps[0].root;
+ save();maps=ok;ok.forEach(m=>delete dels[m.mid]);saveDels();cur=0;root=maps[0].root;
  fixUid();sel=root.id;hist=[];fut=[];done();refreshMaps();fit();msg('已打开本地导图');
  }catch(e){msg('文件格式无效')}};r.readAsText(f)}
 
@@ -240,7 +251,7 @@ function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
 function done(){render();save();if(autoFit)fit()}
 function addChild(id){const r=find(id);push();r.n.fold=false;const c=mk('新节点');r.n.children.push(c);sel=c.id;done();edit(c.id,true)}
 function addSib(id){const r=find(id);if(!r.p)return addChild(id);push();const c=mk('新节点');r.p.children.splice(r.i+1,0,c);sel=c.id;done();edit(c.id,true)}
-function del(id){const r=find(id);if(!r.p)return;push();r.p.children.splice(r.i,1);sel=(r.p.children[r.i]||r.p.children[r.i-1]||r.p).id;done()}
+function del(id){const r=find(id);if(!r)return;if(!r.p)return msg('根节点不能删除，要删整张导图请用「删除导图」');push();r.p.children.splice(r.i,1);sel=(r.p.children[r.i]||r.p.children[r.i-1]||r.p).id;done()}
 function toggle(id){const r=find(id);if(!r.n.children.length)return;push();r.n.fold=!r.n.fold;done()}
 function moveTo(id,tid){if(id===tid)return;const a=find(id),b=find(tid);if(!a||!b||!a.p||isDesc(a.n,tid))return;
  push();a.p.children.splice(a.i,1);b.n.fold=false;b.n.children.push(a.n);sel=id;done()}
