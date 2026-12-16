@@ -87,7 +87,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 <script>
 const COL=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
-let root=null,sel=0,sels=new Set(),selMode=false,editing=null,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
+let root=null,sel=0,sels=new Set(),selMode=false,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={};
 let maps=[],cur=0,autoFit=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
 let token='',account='',syncing=false,dirty=false,dels={};
@@ -351,7 +351,7 @@ function edit(id,isNew){
  const t=o.el.querySelector('.t');const imgs=[];
  /* 编辑时把超长的 base64 换成短标记，保存时再还原 */
  const raw=o.n.text.replace(/!\[([^\]]*)\]\((data:image\/[^)\s]+)\)/g,(m,alt,src)=>{imgs.push(src);return `![${alt||'图片'}](本地图片${imgs.length-1})`});
- editing={id,isNew,old:o.n.text,imgs};
+ editing={id,isNew,old:o.n.text,imgs};editGrace=Date.now()+600;
  o.el.classList.add('ed');o.el.draggable=false;t.textContent=raw;t.contentEditable='true';t.focus();
  const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg);
  t.onkeydown=e=>{e.stopPropagation();
@@ -365,7 +365,7 @@ function edit(id,isNew){
   if(!f)return document.execCommand('insertText',false,e.clipboardData.getData('text').replace(/\s*\n\s*/g,' '));
   const st=editing;imgSrc(f).then(src=>{if(!src||editing!==st)return;
    imgs.push(src);document.execCommand('insertText',false,`![图片](本地图片${imgs.length-1})`);layout()})};
- layout();if(matchMedia('(pointer:coarse)').matches)centerSoon(id);}
+ layout();if((navigator.maxTouchPoints||0)>0)centerSoon(id);}
 function finish(save_,then){
  if(!editing)return;const {id,isNew,old,imgs}=editing;editing=null;
  const o=els[id],t=o&&o.el.querySelector('.t');let txt=t?domText(t):old;
@@ -447,13 +447,15 @@ nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop()});
 let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 cv.addEventListener('pointerdown',e=>{
- centerTimers.forEach(clearTimeout);
  if(e.pointerType!=='mouse')touches.set(e.pointerId,pt(e));
- if(touches.size===2){pan=null;touchDrag=null;const [a,b]=[...touches.values()];
+ if(touches.size===2){pan=null;touchDrag=null;centerTimers.forEach(clearTimeout);const [a,b]=[...touches.values()];
   pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y};
   cv.classList.remove('pan');return}
- if(e.target.closest('.node'))return;if(editing)finish(true);
+ if(e.target.closest('.node'))return;
+ /* 刚进入编辑的短暂窗口内，落点因为节点被居中而偏到空白处，不要误判为“点空白结束编辑” */
+ if(editing){if(Date.now()<editGrace)return;finish(true)}
  if(selMode){setMulti(false)}
+ centerTimers.forEach(clearTimeout);
  pan={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.setPointerCapture(e.pointerId);cv.classList.add('pan')});
 cv.addEventListener('pointermove',e=>{
  if(pinch&&touches.has(e.pointerId)){touches.set(e.pointerId,pt(e));const [a,b]=[...touches.values()];
