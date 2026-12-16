@@ -524,14 +524,18 @@ $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
- if(v){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}
+ /* 键盘收起后 iOS 有时不更新 visualViewport 或停在中途值：没有可编辑元素聚焦时直接恢复默认布局 */
+ const ae=document.activeElement,editingEl=ae&&(ae.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+ if(!v||!editingEl){bodySize.height='';bodySize.top=''}
+ else{bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}
  /* 视口变化后重新锚定正在进行的拖动和缩放，避免画面跳动 */
  if(pan&&pan.cx!=null)pan={...pan,x:pan.cx,y:pan.cy,vx:view.x,vy:view.y};
  if(pinch){const [a,b]=[...touches.values()];if(a&&b)pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y}}
  if(autoFit)fit()}
-/* 键盘收起、手势结束时可能不再触发 resize，延迟补两次，保证顶栏/底栏和画布尺寸一定复原 */
-function syncSoon(){clearTimeout(syncSoon.t1);clearTimeout(syncSoon.t2);
- syncSoon.t1=setTimeout(syncViewport,120);syncSoon.t2=setTimeout(syncViewport,360)}
+/* 键盘收起、手势结束时可能不再触发 resize，延迟补几次，保证顶栏/底栏和画布尺寸一定复原 */
+function syncSoon(){['t1','t2','t3'].forEach(k=>clearTimeout(syncSoon[k]));
+ ['t1','t2','t3'].forEach((k,i)=>{syncSoon[k]=setTimeout(syncViewport,[120,360,800][i])})}
+document.addEventListener('focusout',()=>setTimeout(syncViewport,60));
 const bodySize=document.body.style;
 addEventListener('resize',syncViewport);visualViewport?.addEventListener('resize',syncViewport);visualViewport?.addEventListener('scroll',syncViewport);syncViewport();
 try{mode=localStorage.getItem(KEY+'-m')||'r'}catch(e){}
