@@ -23,6 +23,9 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .bar button#bLogout{background:#dc2626;border-color:#dc2626;color:#fff}
 .bar button#bLogout:hover{background:#b91c1c;border-color:#b91c1c}
 .sp{width:1px;height:20px;background:var(--bd);flex:none;margin:0 2px}
+.menu{position:fixed;z-index:100;background:var(--pn);border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column;gap:2px;min-width:132px}
+.menu button{font:inherit;font-size:13px;padding:8px 10px;text-align:left;border:0;background:transparent;color:var(--fg);border-radius:5px;cursor:pointer;white-space:nowrap}
+.menu button:hover{background:color-mix(in srgb,var(--acc) 15%,transparent)}
 #msg{font-size:12px;color:var(--mut);margin-left:auto;white-space:nowrap}
 #cv{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}
 #cv.pan{cursor:grabbing}
@@ -104,11 +107,11 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
-<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点「关联」后依次点父节点和子节点可让多个父节点连到同一个子节点　多选父节点后点「汇总」再点目标节点＝实线汇总连线　点关联虚线可删除该关联　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
+<div class="hint"><kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点「关联」选单向/双向后依次点父节点和子节点可让多个父节点连到同一个子节点，双击关联线可加文字　多选父节点后点「汇总」再点目标节点＝实线汇总连线　点关联虚线可删除该关联　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，保存为本地 JSON 文件后可再打开</div>
 <script>
 const COL=['#fa5252','#ff8a3d','#e5a400','#40c057','#20c997','#339af0','#5c7cfa','#845ef7','#f06595'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
-let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
+let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,linkDir=1,linkMenu=null,lastLinkTap=0,lastLinkIdx=-1,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
 let maps=[],cur=0,autoFit=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
 let token='',account='',syncing=false,dirty=false,dels={};
@@ -311,7 +314,7 @@ function layout(){
   if(!dx&&!dy)return{x,y};
   const tx=dx?((dx>0?r.w/2:-r.w/2)/dx):Infinity,ty=dy?((dy>0?r.h/2:-r.h/2)/dy):Infinity;
   const t=Math.min(Math.abs(tx),Math.abs(ty));return{x:x+dx*t,y:y+dy*t}};
- let defs='';const markers=new Map();linkHits=[];
+ let defs='';const markers=new Map();linkHits=[];let ldefs='',labs='';
  const rects=Object.keys(els).map(id=>({id:+id,r:geo(els[id].el)}));
  (root.links||[]).forEach((l,li)=>{
   const ea=els[l.a],eb=els[l.b];if(!ea||!eb||l.a===l.b)return;
@@ -326,17 +329,19 @@ function layout(){
     d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
    paths+=`<path d="${d}" stroke="${eb.col}" stroke-width="2"/>`;return;
   }
-  const ax=a.x+a.w/2,ay=a.y+a.h/2,bx=b.x+b.w/2,by=b.y+b.h/2;
+  const ax=a.x+a.w/2,ay=a.y+a.h/2,bx=b.x+b.w/2,by=b.y+b.h/2,two=l.dir===2;
   const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,mx=(ax+bx)/2,my=(ay+by)/2;
   /* 起点贴着节点边框；终点提前一小段，由箭头补到节点边框；尝试不同弯曲幅度避开沿途节点 */
   const AL=6;
   const hitCnt=(p,c,e)=>{let n=0;
-   for(let t=0.04;t<0.97;t+=0.04){const u=1-t,x=u*u*p.x+2*u*t*c.x+t*t*e.x,y=u*u*p.y+2*u*t*c.y+t*t*e.y;
+   for(let t=0.02;t<0.99;t+=0.04){const u=1-t,x=u*u*p.x+2*u*t*c.x+t*t*e.x,y=u*u*p.y+2*u*t*c.y+t*t*e.y;
     for(const q of rects){if(q.id===l.a||q.id===l.b)continue;const r=q.r;
      if(x>r.x-6&&x<r.x+r.w+6&&y>r.y-6&&y<r.y+r.h+6){n++;break}}}
    return n};
-  const mkRoute=off=>{const cx=mx+nx*off,cy=my+ny*off,sp=aim(a,cx,cy),ep=aim(b,cx,cy);
+  const mkRoute=off=>{const cx=mx+nx*off,cy=my+ny*off,sp0=aim(a,cx,cy),ep=aim(b,cx,cy);
    const tx=ep.x-cx,ty=ep.y-cy,tl=Math.hypot(tx,ty)||1,end={x:ep.x-tx/tl*AL,y:ep.y-ty/tl*AL};
+   let sp=sp0;
+   if(two){const sx=cx-sp0.x,sy=cy-sp0.y,sl=Math.hypot(sx,sy)||1;sp={x:sp0.x+sx/sl*AL,y:sp0.y+sy/sl*AL}}
    return{sp,cx,cy,end,hits:hitCnt(sp,{x:cx,y:cy},end)}};
   let bestR=null;
   for(const off of [0,60,-60,120,-120,180,-180,240,-240,300,-300,380,-380,460,-460,560,-560]){
@@ -344,11 +349,34 @@ function layout(){
   const {sp,cx,cy,end}=bestR;
   let mid=markers.get(eb.col);
   if(!mid){mid='la'+markers.size;markers.set(eb.col,mid);
-   defs+=`<marker id="${mid}" viewBox="0 0 10 10" refX="0" refY="5" markerUnits="userSpaceOnUse" markerWidth="${AL}" markerHeight="${AL}" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:${eb.col}"/></marker>`}
-  paths+=`<path class="lnk${li===selLink?' on':''}" data-i="${li}" d="M${sp.x},${sp.y} Q${cx},${cy} ${end.x},${end.y}" fill="none" stroke="${eb.col}" stroke-width="2" stroke-dasharray="6 4" opacity=".8" marker-end="url(#${mid})"/>`;
-  linkHits.push({i:li,x0:sp.x,y0:sp.y,cx,cy,x1:end.x,y1:end.y});
+   defs+=`<marker id="${mid}" viewBox="0 0 10 10" refX="0" refY="5" markerUnits="userSpaceOnUse" markerWidth="${AL}" markerHeight="${AL}" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:${eb.col}"/></marker>`}
+  const ms=two?` marker-start="url(#${mid})"`:'';
+  paths+=`<path class="lnk${li===selLink?' on':''}" data-i="${li}" d="M${sp.x},${sp.y} Q${cx},${cy} ${end.x},${end.y}" fill="none" stroke="${eb.col}" stroke-width="2" stroke-dasharray="6 4" opacity=".8" marker-end="url(#${mid})"${ms}/>`;
+  const hit={i:li,x0:sp.x,y0:sp.y,cx,cy,x1:end.x,y1:end.y};
+  const lt=(l.text||'').trim();
+  if(lt){
+   const lx=(sp.x+2*cx+end.x)/4,ly=(sp.y+2*cy+end.y)/4,bh=16,lid='lp'+li;
+   /* 量出曲线长度，按长度自适应字号（太长就缩小），文字沿曲线排布 */
+   let cl=0,px=sp.x,py=sp.y;
+   for(let t=0.05;t<=1.001;t+=0.05){const u=1-t,x=u*u*sp.x+2*u*t*cx+t*t*end.x,y=u*u*sp.y+2*u*t*cy+t*t*end.y;cl+=Math.hypot(x-px,y-py);px=x;py=y}
+   let fs=9,tw=Math.ceil(textW(lt,fs));
+   if(cl>0&&tw>cl+18){fs=Math.max(7,Math.floor(fs*(cl+18)/tw));tw=Math.ceil(textW(lt,fs))}
+   const extra=Math.max(0,(tw-cl)/2+6);
+   const sdx=cx-sp.x,sdy=cy-sp.y,sl=Math.hypot(sdx,sdy)||1,sn={x:sdx/sl,y:sdy/sl};
+   const edx=end.x-cx,edy=end.y-cy,el=Math.hypot(edx,edy)||1,en={x:edx/el,y:edy/el};
+   const sa={x:sp.x-sn.x*extra,y:sp.y-sn.y*extra},ea={x:end.x+en.x*extra,y:end.y+en.y*extra};
+   /* 方向反了就把路径反过来，避免文字倒置；曲线太短时按切线延展路径，避免文字被截断 */
+   const dLab=end.x<sp.x
+    ?`M${ea.x},${ea.y} L${end.x},${end.y} Q${cx},${cy} ${sp.x},${sp.y} L${sa.x},${sa.y}`
+    :`M${sa.x},${sa.y} L${sp.x},${sp.y} Q${cx},${cy} ${end.x},${end.y} L${ea.x},${ea.y}`;
+   ldefs+=`<path id="${lid}" d="${dLab}"/>`;
+   labs+=`<text font-size="${fs}" dy="-3" style="fill:var(--fg);paint-order:stroke;stroke:var(--pn);stroke-width:2px;stroke-linejoin:round"><textPath href="#${lid}" startOffset="50%" text-anchor="middle">${esc(lt)}</textPath></text>`;
+   hit.lx=lx;hit.ly=ly;hit.lw=tw+4;hit.lh=bh;
+  }
+  linkHits.push(hit);
  });
- lk.innerHTML=defs?'<defs>'+defs+'</defs>'+paths:paths;if(selLink>=0)updateLinkSel();DIR=D;apply();}
+ lk.innerHTML=(defs+ldefs)?'<defs>'+defs+ldefs+'</defs>'+paths+labs:paths+labs;
+ if(selLink>=0)updateLinkSel();DIR=D;apply();}
 function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1;let ac;
  if(vert2()){ac=k==='ArrowLeft'?'prev':k==='ArrowRight'?'next':((k==='ArrowUp')===(mode==='d')?'parent':'child')}
  else if(k==='ArrowUp')ac='prev';else if(k==='ArrowDown')ac='next';
@@ -450,11 +478,31 @@ function foldSiblings(id){
 /* ---------- 多个父节点关联到同一个子节点 ---------- */
 const linksOf=()=>Array.isArray(root.links)?root.links:[];
 const shortTxt=n=>n.text.split('\n')[0].slice(0,10)||'节点';
-function setLinkMode(on){
+let _mctx=null;
+function textW(s,size=12){if(!_mctx)_mctx=document.createElement('canvas').getContext('2d');_mctx.font=size+'px -apple-system,"PingFang SC",system-ui,sans-serif';return _mctx.measureText(s).width}
+function closeLinkMenu(){if(linkMenu){linkMenu.remove();linkMenu=null}}
+function openLinkMenu(){
+ if(linkMenu){closeLinkMenu();return}
+ const r=$('bLink').getBoundingClientRect();
+ const m=document.createElement('div');m.className='menu';
+ m.innerHTML='<button data-dir="1">单向（一个箭头）</button><button data-dir="2">双向（两个箭头）</button>';
+ m.querySelectorAll('button').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const d=+x.dataset.dir;closeLinkMenu();setLinkMode(true,d)});
+ document.body.appendChild(m);
+ const mr=m.getBoundingClientRect();
+ let left=Math.min(r.left,innerWidth-mr.width-8);if(left<8)left=8;
+ let top=r.bottom+6;if(top+mr.height>innerHeight-8)top=Math.max(8,r.top-mr.height-6);
+ m.style.left=left+'px';m.style.top=top+'px';linkMenu=m}
+function editLinkText(i){
+ const ls=root&&root.links;if(!ls||!ls[i])return;
+ const v=prompt('关联线文字（留空可清除）',ls[i].text||'');if(v===null)return;
+ push();const t=v.trim();if(t)ls[i].text=t;else delete ls[i].text;
+ done();msg(t?'已更新关联文字':'已清除关联文字')}
+function setLinkMode(on,dir){
  if(on&&sumMode)setSumMode(false);
- linkMode=on;linkFrom=0;$('bLink').classList.toggle('on',on);$('bSum').classList.remove('on');
+ linkMode=on;linkFrom=0;if(on)linkDir=dir===2?2:1;
+ $('bLink').classList.toggle('on',on);$('bSum').classList.remove('on');
  render();
- msg(on?'关联模式：先点父节点，再点要连到的子节点':'已退出关联模式')}
+ msg(on?`关联模式（${linkDir===2?'双向':'单向'}）：先点父节点，再点要连到的子节点`:'已退出关联模式')}
 function handleLinkClick(id){
  if(!find(id))return;
  if(!linkFrom){linkFrom=id;sel=id;sels=new Set([id]);render();
@@ -465,7 +513,7 @@ function handleLinkClick(id){
  const ls=linksOf();
  if((b.p&&b.p.id===linkFrom)||ls.some(l=>(l.a===linkFrom&&l.b===id)||(l.a===id&&l.b===linkFrom)))return msg('这两个节点已经有关联');
  push();if(!Array.isArray(root.links))root.links=[];
- root.links.push({a:linkFrom,b:id});
+ root.links.push({a:linkFrom,b:id,dir:linkDir});
  msg('已关联：'+shortTxt(a.n)+' → '+shortTxt(b.n));
  linkFrom=0;sel=id;sels=new Set([id]);done()}
 /* ---------- 汇总：多个父节点像正常连线一样连到同一个节点 ---------- */
@@ -509,12 +557,14 @@ function updateLinkSel(){
   b.classList.add('sel-band');p.parentNode.insertBefore(b,p);
  });
 }
-function selectLink(i){selLink=i;updateLinkSel();msg('已选中关联线，点「删除」或按 Del 删除')}
+function selectLink(i){selLink=i;updateLinkSel();msg('已选中关联线：点「编辑」或双击可加文字，点「删除」或按 Del 删除')}
 /* 按距离命中关联虚线：SVG 可能点不到，直接用曲线采样判定 */
 function hitLink(cx0,cy0){
  const r=cv.getBoundingClientRect(),sx=(cx0-r.left-view.x)/view.k,sy=(cy0-r.top-view.y)/view.k;
  let best=-1,bd=1e9;
  linkHits.forEach(h=>{
+  if(h.lw&&Math.abs(sx-h.lx)<=h.lw/2+4&&Math.abs(sy-h.ly)<=h.lh/2+4){best=h.i;bd=0;return}
+  if(bd===0)return;
   for(let t=0;t<=1.001;t+=0.05){const u=1-t,x=u*u*h.x0+2*u*t*h.cx+t*t*h.x1,y=u*u*h.y0+2*u*t*h.cy+t*t*h.y1,d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best=h.i}}
  });
  return bd*view.k<14?best:-1}
@@ -754,7 +804,11 @@ const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.cl
 cv.addEventListener('pointerdown',e=>{
  if(!linkMode&&!sumMode&&!e.target.closest('.node')){
   const i=hitLink(e.clientX,e.clientY);
-  if(i>=0){e.preventDefault();if(editing)finish(true);selectLink(i);return}
+  if(i>=0){e.preventDefault();if(editing)finish(true);
+   const now=Date.now();
+   if(lastLinkIdx===i&&now-lastLinkTap<380){lastLinkTap=0;lastLinkIdx=-1;editLinkText(i)}
+   else{lastLinkTap=now;lastLinkIdx=i;selectLink(i)}
+   return}
   if(selLink>=0){selLink=-1;updateLinkSel()}
  }
  if(e.pointerType!=='mouse'){
@@ -799,6 +853,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
 function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(topNode(),0);return a}
 document.addEventListener('keydown',e=>{
  if(editing)return;const mod=e.ctrlKey||e.metaKey;
+ if(e.key==='Escape'&&linkMenu){e.preventDefault();closeLinkMenu();return}
  if(e.key==='Escape'&&(linkMode||sumMode)){e.preventDefault();linkMode?setLinkMode(false):setSumMode(false);return}
  if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
  if(mod&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return}
@@ -842,13 +897,17 @@ document.addEventListener('paste',e=>{if(editing)return;
 $('bFit').onclick=()=>setFit(!autoFit);
 $('lvl').onchange=e=>{if(e.target.value!==''){setLevel(+e.target.value);try{localStorage.setItem(KEY+'-lvl',e.target.value)}catch(x){}}else try{localStorage.removeItem(KEY+'-lvl')}catch(x){}};
 $('bChild').onclick=()=>addChild(sel);$('bSib').onclick=()=>addSib(sel);
-$('bEdit').onclick=()=>edit(sel);$('bSplit').onclick=()=>splitNode(sel);$('bLink').onclick=()=>setLinkMode(!linkMode);$('bSum').onclick=()=>setSumMode(!sumMode);$('bDel').onclick=()=>{if(selLink>=0)removeLink(selLink);else del(sel)};
+$('bEdit').onclick=()=>{if(selLink>=0)editLinkText(selLink);else edit(sel)};
+$('bSplit').onclick=()=>splitNode(sel);
+$('bLink').onclick=()=>{closeLinkMenu();if(linkMode)setLinkMode(false);else openLinkMenu()};
+$('bSum').onclick=()=>setSumMode(!sumMode);$('bDel').onclick=()=>{if(selLink>=0)removeLink(selLink);else del(sel)};
 $('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
+document.addEventListener('pointerdown',e=>{if(linkMenu&&!linkMenu.contains(e.target)&&e.target!==$('bLink'))closeLinkMenu()},true);
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bSplit','bLink','bSum','bDel','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
