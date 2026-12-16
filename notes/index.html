@@ -377,7 +377,7 @@ function finish(save_,then){
  const r=find(id);if(!r){return}
  if(isNew&&(!save_||!txt)){hist.pop();r.p&&r.p.children.splice(r.i,1);sel=r.p?r.p.id:root.id;done();return}
  if(save_&&txt&&txt!==old){if(!isNew)push();r.n.text=txt}
- done();if(then==='sib')addSib(id);else if(then==='child')addChild(id);}
+ done();syncSoon();if(then==='sib')addSib(id);else if(then==='child')addChild(id);}
 
 /* ---------- markdown in/out ---------- */
 function toMd(){let s='';(function w(n,d){
@@ -472,12 +472,13 @@ cv.addEventListener('pointermove',e=>{
  pan.cx=e.clientX;pan.cy=e.clientY;
  view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
 /* 一次性清空所有手势状态，避免漏掉的 pointerup 让后续缩放/拖动错乱 */
-function resetGestures(){touches.clear();pan=null;pinch=null;touchDrag=null;clearDrop();cv.classList.remove('pan')}
+function resetGestures(){touches.clear();pan=null;pinch=null;touchDrag=null;clearDrop();cv.classList.remove('pan');syncSoon()}
 function endPointer(e){touches.delete(e.pointerId);if(touches.size<2)pinch=null;
  if(pan&&e.pointerId===pan.id){pan=null;cv.classList.remove('pan')}
  /* 双指缩放后抬起一根：剩下那根手指可以接着平移 */
  if(!pan&&!pinch&&touches.size===1){const id=[...touches.keys()][0],p=[...touches.values()][0],r=cv.getBoundingClientRect();
-  pan={id,cx:p.x+r.left,cy:p.y+r.top,x:p.x+r.left,y:p.y+r.top,vx:view.x,vy:view.y};cv.classList.add('pan')}}
+  pan={id,cx:p.x+r.left,cy:p.y+r.top,x:p.x+r.left,y:p.y+r.top,vx:view.x,vy:view.y};cv.classList.add('pan')}
+ if(!touches.size)syncSoon()}
 cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
 addEventListener('blur',resetGestures);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetGestures()});
@@ -523,11 +524,14 @@ $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bDel','bMulti','bUndo','bRedo','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
- /* 手势进行中不重排页面高度，否则 iOS 键盘/地址栏变化会让拖动、缩放突然跳一下 */
- if(v&&!pan&&!pinch){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}
+ if(v){bodySize.height=v.height+'px';bodySize.top=v.offsetTop+'px'}
+ /* 视口变化后重新锚定正在进行的拖动和缩放，避免画面跳动 */
  if(pan&&pan.cx!=null)pan={...pan,x:pan.cx,y:pan.cy,vx:view.x,vy:view.y};
  if(pinch){const [a,b]=[...touches.values()];if(a&&b)pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,k:view.k,vx:view.x,vy:view.y}}
  if(autoFit)fit()}
+/* 键盘收起、手势结束时可能不再触发 resize，延迟补两次，保证顶栏/底栏和画布尺寸一定复原 */
+function syncSoon(){clearTimeout(syncSoon.t1);clearTimeout(syncSoon.t2);
+ syncSoon.t1=setTimeout(syncViewport,120);syncSoon.t2=setTimeout(syncViewport,360)}
 const bodySize=document.body.style;
 addEventListener('resize',syncViewport);visualViewport?.addEventListener('resize',syncViewport);visualViewport?.addEventListener('scroll',syncViewport);syncViewport();
 try{mode=localStorage.getItem(KEY+'-m')||'r'}catch(e){}
