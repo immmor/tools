@@ -154,6 +154,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 const COL=['#fa5252','#ff8a3d','#e5a400','#40c057','#20c997','#339af0','#5c7cfa','#845ef7','#f06595'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
 let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,linkDir=1,linkMenu=null,saveMenu=null,exporting=false,lastLinkTap=0,lastLinkIdx=-1,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
+const MIN_K=.05,MAX_K=4,clampK=k=>Math.min(MAX_K,Math.max(MIN_K,k));
 let maps=[],cur=0,autoFit=false,pulling=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
 let token='',account='',syncing=false,dirty=false,dels={};
@@ -276,8 +277,8 @@ function render(){
  (function m(n,d,col){meta.set(n.id,{d,col});
   const ch=n.children;
   if(n===root&&mode==='b'){const half=Math.ceil(ch.length/2);
-   ch.forEach((c,i)=>m(c,d+1,COL[ci(i<half?i:i-half)]))}
-  else ch.forEach((c,i)=>m(c,d+1,COL[ci(i)]));
+   ch.forEach((c,i)=>m(c,d+1,COL[ci((i<half?i:i-half)+d)]))}
+  else ch.forEach((c,i)=>m(c,d+1,COL[ci(i+d)]));
  })(root,0,'var(--fg)');
  /* 聚焦分支时左侧按钮显示上面被隐藏的层数 */
  const soloLen=soloStack().length;
@@ -516,7 +517,10 @@ function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1,vert=vert2();
 }
 const vert2=()=>mode==='d'||mode==='u';
 function apply(){if(!isFinite(view.x)||!isFinite(view.y)||!isFinite(view.k)||view.k<=0){view.x=0;view.y=0;view.k=1}
+ view.k=clampK(view.k);
  stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
+let applyRaf=0;
+function applySoon(){if(applyRaf)return;applyRaf=requestAnimationFrame(()=>{applyRaf=0;apply()})}
 /* 把节点移到可视区域正中；visible 区域取 cv 与 visualViewport 的交集，避开软键盘 */
 function centerNode(id){
  const o=els[id];if(!o)return;
@@ -534,10 +538,10 @@ function centerSoon(id){centerTimers.forEach(clearTimeout);
  centerTimers=[0,320,640].map(d=>setTimeout(()=>{if(editing&&editing.id===id)centerNode(id)},d))}
 function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-bb.y1;
  if(!(bw>0)||!(bh>0))return;
- const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
+ const k=clampK(Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4));view.k=k;
  view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
 function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';try{localStorage.setItem(KEY+'-fit',on?'1':'0')}catch(e){}if(on)fit()}
-function zoomAt(px,py,f){const nk=Math.min(4,Math.max(Number.MIN_VALUE,view.k*f));f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;apply();}
+function zoomAt(px,py,f){const nk=clampK(view.k*f);f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;applySoon();}
 function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').textContent='',1800)}
 
 /* ---------- map management & local file ---------- */
@@ -1224,8 +1228,8 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{
  if(pinch&&touches.has(e.pointerId)){touches.set(e.pointerId,pt(e));const [a,b]=[...touches.values()];
   const d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
-  const k=Math.min(4,Math.max(Number.MIN_VALUE,pinch.k*d/pinch.d)),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
-  view.k=k;view.x=cx-wx*k;view.y=cy-wy*k;apply();suppressTap=Date.now()+400;return}
+  const k=clampK(pinch.k*d/pinch.d),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
+  view.k=k;view.x=cx-wx*k;view.y=cy-wy*k;applySoon();suppressTap=Date.now()+400;return}
  if(!pan||e.pointerId!==pan.id)return;
  pan.cx=e.clientX;pan.cy=e.clientY;
  view.x=pan.vx+e.clientX-pan.x;view.y=pan.vy+e.clientY-pan.y;apply()});
