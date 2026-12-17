@@ -235,7 +235,9 @@ const topNode=()=>{
  for(let i=st.length-1;i>=0;i--){const r=find(st[i]);if(r)return r.n;st.splice(i,1)}
  setSolo(st);return root};
 function render(){
+ if(animCleanup)animCleanup();
  if(!sels.has(sel))sels=new Set([sel]);
+ const oldH={};for(const id in els){const e=els[id].el;if(e.isConnected){const g=lastGeo[id];oldH[id]={html:e.outerHTML,x:g?g.x:e.offsetLeft,y:g?g.y:e.offsetTop,w:g?g.w:e.offsetWidth,h:g?g.h:e.offsetHeight,col:e.style.getPropertyValue('--c')}}}
  nd.innerHTML='';els={};
  const top=topNode();
  /* 记录每个节点在整张导图里的原始层级和颜色，聚焦子分支时保持它原来的样式，不变成根节点样式 */
@@ -279,7 +281,59 @@ function render(){
    }else n.children.forEach(c=>w(c,sd+1,scl));
   }
  })(top,0,'var(--fg)');
- layout();}
+ layout();animateChange(oldH);}
+/* 折叠/展开动画：纯数值插值驱动节点位移和每帧连线，不读写 DOM 尺寸，避免卡顿 */
+let animCleanup=null,animMap=null,lastGeo={};
+function animateChange(oldH){
+ if(!Object.keys(oldH).length)return;
+ const pm={};(function w(n,p){pm[n.id]=p;n.children.forEach(c=>w(c,n.id))})(root,0);
+ const items=[],ghosts=[];
+ for(const id in els){
+  const fin=lastGeo[id];if(!fin)continue;
+  const e=els[id].el,o=oldH[id],st={el:e,fin,dx:0,dy:0,from:1};
+  if(o){st.dx=o.x-fin.x;st.dy=o.y-fin.y}
+  else{let p=pm[id];while(p&&!oldH[p])p=pm[p];
+   if(p)st.dx=oldH[p].x+oldH[p].w/2-(fin.x+fin.w/2),st.dy=oldH[p].y+oldH[p].h/2-(fin.y+fin.h/2);
+   st.from=0}
+  if(Math.abs(st.dx)>.5||Math.abs(st.dy)>.5||st.from===0)items.push(st);
+ }
+ for(const id in oldH){
+  if(els[id])continue;
+  const o=oldH[id],t=document.createElement('div');t.innerHTML=o.html;const g=t.firstElementChild;if(!g)continue;
+  g.classList.remove('sel','ed','lsrc','drop','drop-a','drop-b');g.querySelectorAll('.rz').forEach(x=>x.remove());g.style.pointerEvents='none';
+  stage.appendChild(g);
+  let p=pm[id];while(p&&!els[p])p=pm[p];
+  const fin=p&&lastGeo[p];
+  ghosts.push({id,el:g,o,p:pm[id],dx:fin?fin.x+fin.w/2-(o.x+o.w/2):0,dy:fin?fin.y+fin.h/2-(o.y+o.h/2):0});
+ }
+ if(!items.length&&!ghosts.length)return;
+ const overlay=ghosts.length?document.createElementNS('http://www.w3.org/2000/svg','svg'):null;
+ if(overlay){overlay.setAttribute('width','1');overlay.setAttribute('height','1');overlay.style.cssText='position:absolute;left:0;top:0;overflow:visible;pointer-events:none';stage.appendChild(overlay)}
+ const DUR=260,ease=t=>1-Math.pow(1-t,3),t0=performance.now();let raf;
+ const paint=p=>{
+  animMap={};for(const id in lastGeo)animMap[id]=lastGeo[id];
+  const k=1-p;
+  items.forEach(st=>{const dx=st.dx*k,dy=st.dy*k,f=st.fin;
+   st.el.style.transform=dx||dy?`translate(${dx}px,${dy}px)`:'';
+   if(st.from===0)st.el.style.opacity=p;
+   animMap[st.el.dataset.id]={x:f.x+dx,y:f.y+dy,w:f.w,h:f.h,r:f.r+dx,b:f.b+dy}});
+  if(overlay){let ps='';
+   ghosts.forEach(g=>{g.el.style.transform=g.dx||g.dy?`translate(${g.dx*p}px,${g.dy*p}px)`:'';g.el.style.opacity=Math.max(0,1-p);
+    let pr=animMap[g.p],gr;if(!g.p)return;
+    if(!pr){const pg=ghosts.find(x=>x.id==g.p);if(!pg)return;const px=pg.o.x+pg.dx*p,py=pg.o.y+pg.dy*p;pr={x:px,y:py,w:pg.o.w,h:pg.o.h,r:px+pg.o.w,b:py+pg.o.h}}
+    const gx=g.o.x+g.dx*p,gy=g.o.y+g.dy*p;gr={x:gx,y:gy,w:g.o.w,h:g.o.h,r:gx+g.o.w,b:gy+g.o.h};
+    const ax=pr.x+pr.w/2,bx=gr.x+gr.w/2,ay=pr.y+pr.h/2,by=gr.y+gr.h/2;let d;
+    if(Math.abs(bx-ax)>=Math.abs(by-ay)){const R=bx>ax,x0=R?pr.r:pr.x,x1=R?gr.x:gr.r,mx=(x0+x1)/2;d=`M${x0},${ay} C${mx},${ay} ${mx},${by} ${x1},${by}`}
+    else{const D=by>ay,y0=D?pr.b:pr.y,y1=D?gr.y:gr.b,my=(y0+y1)/2;d=`M${ax},${y0} C${ax},${my} ${bx},${my} ${bx},${y1}`}
+    ps+=`<path d="${d}" fill="none" stroke="${g.o.col||'#888'}" stroke-width="2" stroke-linecap="round"/>`});
+   overlay.innerHTML=ps;overlay.style.opacity=Math.max(0,1-p)}
+  layout();
+ };
+ const cleanup=()=>{cancelAnimationFrame(raf);items.forEach(st=>{st.el.style.transform='';st.el.style.opacity=''});ghosts.forEach(g=>g.el.remove());overlay&&overlay.remove();animMap=null;animCleanup=null};
+ animCleanup=cleanup;
+ const tick=()=>{const t=Math.min(1,(performance.now()-t0)/DUR);paint(ease(t));if(t<1)raf=requestAnimationFrame(tick);else{cleanup();layout()}};
+ paint(0);raf=requestAnimationFrame(tick);
+}
 function __unused_layoutOld(){
  const GX=58,GY=8,S={};
  const kids=n=>n.fold?[]:n.children;
@@ -303,17 +357,19 @@ function layout(){
  /* 折叠按钮外伸距离与增加子节点按钮直径：保证父子之间的折叠按钮至少隔开一个 add 按钮宽度 */
  const OH=coarse?17:12,AD=coarse?24:18;
  const GX=OH*2+AD-2,GV=OH*2+AD-2,GY=8,vert=mode==='d'||mode==='u',g=vert?18:GY,top=topNode();
- stage.style.transform='none';const sr=stage.getBoundingClientRect();
+ let sr=null;
+ if(!animMap){stage.style.transform='none';sr=stage.getBoundingClientRect();lastGeo={}}
  const kids=n=>{
   if(n.fold)return [];
   if(n===root&&mode==='b'){const {r,l}=biSplit(n);return [...(n.rf?[]:r),...(n.lf?[]:l)]}
   return n.children};
- const S={},D={},dim=n=>{const r=els[n.id].el.getBoundingClientRect();return [r.width,r.height]};
+ const S={},D={},dim=n=>{const a=animMap&&animMap[n.id];if(a)return [a.w,a.h];const r=els[n.id].el.getBoundingClientRect();return [r.width,r.height]};
  bb={x1:1e9,y1:1e9,x2:-1e9,y2:-1e9};
  const ext=(a,b,c,d)=>{bb.x1=Math.min(bb.x1,a);bb.y1=Math.min(bb.y1,b);bb.x2=Math.max(bb.x2,c);bb.y2=Math.max(bb.y2,d)};
  const size=n=>{const [w,h]=dim(n),k=kids(n).map(size),own=vert?w:h;return S[n.id]=k.length?Math.max(own,k.reduce((a,b)=>a+b,0)+g*(k.length-1)):own};
  size(top);
- const put=(n,x,y,dir)=>{const e=els[n.id].el,[w,h]=dim(n);e.style.left=x+'px';e.style.top=y+'px';
+ const put=(n,x,y,dir)=>{const a=animMap&&animMap[n.id];if(a){D[n.id]=dir;ext(a.x-50,a.y-8,a.r+50,a.b+8);return}
+  const e=els[n.id].el,[w,h]=dim(n);e.style.left=x+'px';e.style.top=y+'px';
   e.classList.toggle('L',dir<0);e.classList.toggle('V',vert);e.classList.toggle('U',mode==='u');
   e.classList.remove('cs-r','cs-l','cs-d','cs-u');
   if(!(n===root&&mode==='b'))e.classList.add('cs-'+(vert?(mode==='d'?'d':'u'):(dir<0?'l':'r')));
@@ -332,7 +388,9 @@ function layout(){
   let x=cx-(k.reduce((a,c)=>a+S[c.id],0)+g*(k.length-1))/2;k.forEach(c=>{placeV(c,x+S[c.id]/2,d+1);x+=S[c.id]+g})};
  if(vert)placeV(top,0,0);else if(mode==='b')placeH(top,-dim(top)[0]/2,0,1);else placeH(top,0,0,mode==='l'?-1:1);
  let paths='';
- const geo=el=>{const r=el.getBoundingClientRect();return{x:r.left-sr.left,y:r.top-sr.top,w:r.width,h:r.height,r:r.right-sr.left,b:r.bottom-sr.top}};
+ const geo=el=>{const id=el.dataset.id;if(animMap){const a=animMap[id];if(a)return a;return{x:0,y:0,w:0,h:0,r:0,b:0}}
+  const r=el.getBoundingClientRect(),g={x:r.left-sr.left,y:r.top-sr.top,w:r.width,h:r.height,r:r.right-sr.left,b:r.bottom-sr.top};
+  if(!animMap)lastGeo[id]=g;return g};
  (function w(n){const po=els[n.id],pa=geo(po.el);
   kids(n).forEach(c=>{const co=els[c.id],ch=geo(co.el),dr=D[c.id];let d;
   if(vert){const ax=pa.x+pa.w/2,bx=ch.x+ch.w/2,ay=mode==='d'?pa.b:pa.y,by=mode==='d'?ch.y:ch.b,my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
@@ -405,7 +463,7 @@ function layout(){
   linkHits.push(hit);
  });
  lk.innerHTML=(defs+ldefs)?'<defs>'+defs+ldefs+'</defs>'+paths+labs:paths+labs;
- if(selLink>=0)updateLinkSel();DIR=D;apply();}
+ if(selLink>=0)updateLinkSel();DIR=D;if(!animMap)apply();}
 function navKey(e,r){const k=e.key,n=r.n,dir=DIR[sel]||1,vert=vert2();
  const sibs=(mode==='b'&&r.p===root)?(dir>0?biSplit(root).r:biSplit(root).l):(r.p?r.p.children:[]);
  let ac;
