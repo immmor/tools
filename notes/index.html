@@ -90,11 +90,39 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 @media(min-width:1400px){.bar{gap:8px;padding:10px 16px}.bar button,.bar select,.menu button{font-size:14px;padding:7px 14px}}
 .dlg{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .dlg-box{background:var(--pn);border:1px solid var(--bd);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:16px;width:min(360px,100%);display:flex;flex-direction:column;gap:10px;font-size:13px}
+.ai-dlg .dlg-box{width:min(560px,100%);max-height:min(82vh,100%);overflow:auto;scrollbar-width:none}
+.ai-dlg .dlg-box::-webkit-scrollbar{display:none}
 .dlg-box h3{margin:0;font-size:15px}
 .dlg-box p{margin:0;color:var(--mut);line-height:1.6}
 .dlg-box button{font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer}
 .dlg-box button:hover{border-color:var(--acc)}
 .dlg-box button.acc{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.dlg-box label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.dlg-box input:not([type=checkbox]){font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
+.dlg-box label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--fg)}
+.dlg-act{display:flex;justify-content:flex-end;gap:8px}
+.ai-cards{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;flex:none;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0 6px}
+.ai-cards::-webkit-scrollbar{display:none}
+.ai-card{flex:0 0 100%;box-sizing:border-box;border:1px solid var(--bd);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;scroll-snap-align:center}
+.ai-card.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.ai-card .top{display:flex;align-items:center;gap:6px}
+.ai-card .top input{flex:1;min-width:0}
+.ai-card .top button{font-size:11px;padding:4px 8px}
+.ai-pos{font-size:11px;color:var(--mut);text-align:center}
+.ai-list{display:flex;flex-direction:column;gap:8px}
+.ai-item{display:block;border:1px solid var(--bd);border-radius:6px;padding:9px;font-size:12px;line-height:1.5;cursor:pointer}
+.ai-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ai-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ai-head input[type=checkbox]{margin-left:auto;flex:none;width:15px;height:15px}
+.ai-tag{font-size:10px;line-height:1.4;padding:1px 6px;border-radius:4px;color:#fff}
+.ai-tag.edit{background:var(--acc)}
+.ai-tag.del{background:#dc2626}
+.ai-tag.add{background:#16a34a}
+.ai-id{color:var(--mut);font-size:11px}
+.ai-path{color:var(--mut);font-size:11px;opacity:.8;word-break:break-all}
+.ai-old{color:var(--mut);text-decoration:line-through;word-break:break-word;white-space:pre-wrap}
+.ai-new{color:var(--acc);word-break:break-word;white-space:pre-wrap}
+.ai-old i,.ai-new i{font-style:normal;opacity:.65;margin-right:6px;font-size:10px}
 </style>
 </head>
 <body>
@@ -114,6 +142,8 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <span class="sp"></span>
   <button id="bCopyN" title="复制选中节点（含子节点）">复制</button><button id="bPaste" title="粘贴为当前节点的子节点">粘贴</button><button id="bCopy">复制 Markdown</button>
+  <span class="sp"></span>
+  <button id="bAiCfg" title="设置 AI 接口地址、密钥和模型（仅保存在本机）">AI 设置</button><button id="bAi" title="用 AI 优化选中的节点或及其子节点">AI 优化</button>
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div></div>
@@ -811,6 +841,116 @@ async function pasteFromClip(){
  if(!d)return msg('剪贴板里没有可粘贴的节点');
  pasteNodes(d)}
 
+/* ---------- AI 优化：兼容 OpenAI Chat Completions，配置只存本机 ---------- */
+const AI_KEY=KEY+'-ai';
+let aiList=[],aiActive=0,aiKids=true,aiParents=true,aiSibs=false;
+try{const o=JSON.parse(localStorage.getItem(AI_KEY)||'null');
+ if(o&&Array.isArray(o.list)){aiList=o.list;aiActive=o.active||0;aiKids=o.kids!==false;aiParents=o.parents!==false;aiSibs=o.sibs===true}
+ else if(o&&o.url){aiList=[o];aiKids=o.kids!==false}}
+catch(e){}
+if(!aiList.length)aiList=[{name:'',url:'',key:'',model:''}];
+aiActive=Math.min(Math.max(aiActive,0),aiList.length-1);
+const aiCur=()=>aiList[aiActive]||{};
+const saveAiCfg=()=>{try{localStorage.setItem(AI_KEY,JSON.stringify({list:aiList,active:aiActive,kids:aiKids,parents:aiParents,sibs:aiSibs}))}catch(e){}};
+function aiSettings(){
+ const d=document.createElement('div');d.className='dlg ai-dlg';
+ const card=(c,i)=>`<div class="ai-card${i===aiActive?' on':''}" data-i="${i}"><div class="top"><input data-f="name" value="${esc(c.name||'')}" placeholder="供应商名称"><button data-a="act">${i===aiActive?'✓ 已激活':'激活'}</button><button data-a="del" title="删除">✕</button></div>
+ <label>接口地址<input data-f="url" value="${esc(c.url||'')}" placeholder="https://api.openai.com/v1/chat/completions"></label>
+ <label>API Key<input data-f="key" type="password" value="${esc(c.key||'')}" placeholder="sk-..."></label>
+ <label>模型<input data-f="model" value="${esc(c.model||'')}" placeholder="gpt-4o-mini"></label></div>`;
+ const collect=()=>{d.querySelectorAll('.ai-card').forEach((el,i)=>{if(!aiList[i])return;
+  el.querySelectorAll('input[data-f]').forEach(inp=>aiList[i][inp.dataset.f]=inp.value.trim())})};
+ const render=()=>{
+  const box=d.querySelector('.ai-cards'),left=box.scrollLeft;
+  box.innerHTML=aiList.map(card).join('');
+  d.querySelector('.ai-pos').textContent=`${aiActive+1} / ${aiList.length}　左右滑动查看，点「激活」切换使用`;
+  box.scrollLeft=left;
+ };
+ d.innerHTML=`<div class="dlg-box"><h3>AI 供应商</h3><p>可添加多个供应商，左右滑动查看，点「激活」选择当前使用的。信息只保存在本机。</p>
+ <div class="ai-cards"></div><div class="ai-pos"></div>
+ <label class="ck"><input id="aiKids" type="checkbox" ${aiKids?'checked':''}> 优化时包含选中节点的子节点</label>
+ <label class="ck"><input id="aiParents" type="checkbox" ${aiParents?'checked':''}> 把父节点路径发给模型作为上下文（不修改父节点）</label>
+ <label class="ck"><input id="aiSibs" type="checkbox" ${aiSibs?'checked':''}> 同时包含父节点的兄弟节点（上下文，不修改）</label>
+ <div class="dlg-act"><button data-a="add">添加</button><button data-a="cancel">取消</button><button class="acc" data-a="save">保存</button></div></div>`;
+ render();
+ d.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='save'||a==='add'||a==='act'||a==='del')collect();
+  if(a==='save'){aiKids=$('aiKids').checked;aiParents=$('aiParents').checked;aiSibs=$('aiSibs').checked;saveAiCfg();d.remove()}
+  else if(a==='cancel')d.remove();
+  else if(a==='add'){aiList.push({name:'',url:'',key:'',model:''});aiActive=aiList.length-1;render();d.querySelector('.ai-cards').scrollLeft=99999}
+  else if(a==='act'){const i=+b.closest('.ai-card').dataset.i;if(i!==aiActive){aiActive=i;render()}}
+  else if(a==='del'){const i=+b.closest('.ai-card').dataset.i;
+   if(aiList.length<2){b.title='至少保留一个供应商';return}
+   aiList.splice(i,1);if(aiActive>=aiList.length)aiActive=aiList.length-1;render()}
+ };
+ document.body.appendChild(d)
+}
+function showAiResult(changes){
+ const tag={edit:'修改',del:'删除',add:'新增子节点'};
+ const path=id=>{const a=[];let r=find(id);while(r){a.unshift(r.n.text.split('\n')[0].slice(0,16));r=r.p?find(r.p.id):null}return a.join(' › ')};
+ const d=document.createElement('div');d.className='dlg ai-dlg';
+ d.innerHTML=`<div class="dlg-box"><h3>AI 优化结果（勾选要应用的项）</h3><div class="ai-list">${changes.map((x,i)=>{
+  const id=x.op==='add'?x.parent:x.id;
+  return `<label class="ai-item"><span class="ai-body"><span class="ai-head"><span class="ai-tag ${x.op}">${tag[x.op]}</span><span class="ai-id">#${id}</span><span class="ai-path">${esc(path(id))}</span><input type="checkbox" data-i="${i}" checked></span>${x.old!==undefined?`<span class="ai-old"><i>原文</i>${esc(x.old)}</span>`:''}${x.now!==undefined?`<span class="ai-new"><i>${x.op==='add'?'新节点':'改为'}</i>${esc(x.now)}</span>`:''}</span></label>`
+ }).join('')}</div><div class="dlg-act"><button data-a="all">全不选</button><button data-a="cancel">取消</button><button class="acc" data-a="replace">替换选中</button></div></div>`;
+ d.onclick=e=>{
+  if(e.target.dataset.a==='all'){const on=d.querySelector('input[data-i]')?.checked===false;d.querySelectorAll('input[data-i]').forEach(c=>c.checked=on);e.target.textContent=on?'全不选':'全选';return}
+  const b=e.target.closest('button');if(!b)return;d.remove();
+  if(b.dataset.a!=='replace')return;
+  const pick=[...d.querySelectorAll('input[data-i]:checked')].map(c=>changes[+c.dataset.i]);
+  if(!pick.length)return;
+  push();
+  pick.filter(x=>x.op!=='del').forEach(x=>{const r=find(x.op==='add'?x.parent:x.id);if(!r)return;
+   if(x.op==='add'){openNode(r.n);const c=mk(x.now);r.n.children.push(c)}
+   else r.n.text=x.now});
+  pick.filter(x=>x.op==='del').forEach(x=>{const r=find(x.id);if(!r||!r.p)return;
+   const gone=[];(function w(n){gone.push(n.id);n.children.forEach(w)})(r.n);
+   const i=r.p.children.indexOf(r.n);if(i>=0)r.p.children.splice(i,1);
+   if(root.links)root.links=root.links.filter(l=>!gone.includes(l.a)&&!gone.includes(l.b));
+   if(gone.includes(sel)){sel=r.p.id;sels=new Set([sel])}});
+  done()};
+ document.body.appendChild(d)
+}
+async function aiOptimize(){
+ const cfg=aiCur();
+ if(!cfg.url||!cfg.model){aiSettings();return}
+ let ids=topSel();if(!ids.length)ids=[...sels].filter(x=>find(x));
+ if(!ids.length)return;
+ const list=[],add=n=>list.push({id:n.id,text:n.text}),pm=new Map();
+ ids.forEach(id=>{const r=find(id);if(!r)return;add(r.n);
+  if(aiKids)(function w(n){n.children.forEach(c=>{add(c);w(c)})})(r.n);
+  if(aiParents){let p=r.p;while(p){pm.set(p.n.id,p.n.text);p=find(p.n.id).p}}
+  if(aiSibs&&r.p){const g=find(r.p.id);if(g&&g.p)g.p.children.forEach(c=>{if(c.id!==r.p.id)pm.set(c.id,c.text)})}});
+ const payload=(aiParents||aiSibs)?{nodes:list,parents:[...pm].map(([id,text])=>({id,text}))}:list;
+ const btn=$('bAi');btn.disabled=true;syncBtn(1,btn);
+ try{
+  const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'application/json',...(cfg.key?{Authorization:'Bearer '+cfg.key}:{})},
+   body:JSON.stringify({model:cfg.model,temperature:0.3,messages:[
+    {role:'system',content:'你是中文思维导图编辑助手。用户给出待处理节点 nodes（每项 id 和 text），可能另有 parents 作为上层语义上下文。请只优化 nodes 里的文字：更清晰、简洁、专业，保留原意和 Markdown 标记。必要时可删除冗余节点、新增缺失节点。parents 仅供理解上下文，绝不可修改、删除，也不要在返回结果中提及。只返回 JSON 数组，不要输出其它内容。三种操作：修改 {"id":原id,"text":"优化后"}；删除 {"id":原id,"del":true}；新增子节点 {"parent":父id,"text":"新节点"}。id 和 parent 必须来自 nodes，不要改动未涉及节点。'},
+    {role:'user',content:JSON.stringify(payload)}]})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error?.message||d.message||('HTTP '+r.status));
+  const content=d.choices?.[0]?.message?.content;
+  if(!content)throw new Error('返回内容为空');
+  let s=String(content).replace(/```(?:json)?/g,''),i=s.indexOf('['),j=s.lastIndexOf(']');
+  if(i<0||j<=i)throw new Error('无法解析返回结果');
+  const out=JSON.parse(s.slice(i,j+1)),known=new Map(list.map(x=>[x.id,x.text])),changes=[];
+  out.forEach(x=>{
+   if(!x)return;
+   if(x.del===true&&known.has(+x.id))changes.push({op:'del',id:+x.id,old:known.get(+x.id)});
+   else if(typeof x.text==='string'&&x.text.trim()){
+    const t=x.text.trim();
+    if(known.has(+x.id)){if(t!==known.get(+x.id))changes.push({op:'edit',id:+x.id,old:known.get(+x.id),now:t})}
+    else if(find(+x.parent))changes.push({op:'add',parent:+x.parent,now:t})
+   }
+  });
+  if(!changes.length){syncBtn(0,btn);return}
+  showAiResult(changes);syncBtn(2,btn);
+ }catch(e){syncBtn(0,btn)}
+ finally{btn.disabled=false}
+}
+
 /* ---------- interaction ---------- */
 const nid=e=>{const el=e.target.closest('.node');return el?+el.dataset.id:0};
 /* 在光标处插入换行：记录光标位置，用 Range 塞入 \n，避免 execCommand 在手机上失效 */
@@ -1023,7 +1163,9 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
 
 function vis(){const a=[];(function w(n,d){a.push({n,d});if(!n.fold)n.children.forEach(c=>w(c,d+1))})(topNode(),0);return a}
 document.addEventListener('keydown',e=>{
- if(editing)return;const mod=e.ctrlKey||e.metaKey;
+ if(editing)return;const ae=document.activeElement;
+ if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+ const mod=e.ctrlKey||e.metaKey;
  if(e.key==='Escape'&&linkMenu){e.preventDefault();closeLinkMenu();return}
  if(e.key==='Escape'&&nodeMenu){e.preventDefault();closeNodeMenu();return}
  if(e.key==='Escape'&&(linkMode||sumMode)){e.preventDefault();linkMode?setLinkMode(false):setSumMode(false);return}
@@ -1077,13 +1219,14 @@ $('bLink').onclick=()=>{closeLinkMenu();if(linkMode)setLinkMode(false);else open
 $('bSum').onclick=()=>setSumMode(!sumMode);$('bDel').onclick=()=>{if(selLink>=0)removeLink(selLink);else del(sel)};
 $('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
+$('bAiCfg').onclick=aiSettings;$('bAi').onclick=aiOptimize;
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
 $('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
 document.addEventListener('pointerdown',e=>{if(linkMenu&&!linkMenu.contains(e.target)&&e.target!==$('bLink'))closeLinkMenu();if(nodeMenu&&!nodeMenu.contains(e.target))closeNodeMenu()},true);
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['bChild','bSib','bEdit','bSplit','bLink','bSum','bDel','bHide','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
+['bChild','bSib','bEdit','bSplit','bLink','bSum','bDel','bHide','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout','bAiCfg','bAi'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
  /* 键盘收起后 iOS 有时不更新 visualViewport 或停在中途值：没有可编辑元素聚焦时直接恢复默认布局 */
  const ae=document.activeElement,editingEl=ae&&(ae.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
