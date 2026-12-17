@@ -395,7 +395,7 @@ function layout(){
   kids(n).forEach(c=>{const co=els[c.id],ch=geo(co.el),dr=D[c.id];let d;
   if(vert){const ax=pa.x+pa.w/2,bx=ch.x+ch.w/2,ay=mode==='d'?pa.b:pa.y,by=mode==='d'?ch.y:ch.b,my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
   else{const ay=pa.y+pa.h/2,by=ch.y+ch.h/2,ax=dr>0?pa.r:pa.x,bx=dr>0?ch.x:ch.r,mx=(ax+bx)/2;d=`M${ax},${ay} C${mx},${ay} ${mx},${by} ${bx},${by}`}
-  paths+=`<path d="${d}" stroke="${co.col}" stroke-width="2"/>`;w(c)})})(top);
+  paths+=`<path data-c="${c.id}" d="${d}" stroke="${co.col}" stroke-width="2"/>`;w(c)})})(top);
  /* 额外连线：汇总＝实线正常连线；关联＝带箭头的虚线曲线 */
  const aim=(r,cx,cy)=>{const x=r.x+r.w/2,y=r.y+r.h/2,dx=cx-x,dy=cy-y;
   if(!dx&&!dy)return{x,y};
@@ -906,17 +906,44 @@ document.addEventListener('pointercancel',rzEnd);
 nd.addEventListener('dblclick',e=>{
  if(e.target.closest('.rz')){const id=nid(e),r=find(id);if(r&&(r.n.w||r.n.h)){push();delete r.n.w;delete r.n.h;done();msg('已恢复自动尺寸')}return}
  if(Date.now()-suppressDbl<600||linkMode||sumMode)return;const id=nid(e);if(id&&!e.target.closest('.tog,.add,video')){select(id);edit(id)}});
-let dragId=0,dragIds=[];
+let dragId=0,dragIds=[],dragImg=null;
+const clearDragImg=()=>{dragImg&&dragImg.remove();dragImg=null;lk.querySelectorAll('path[data-c]').forEach(p=>p.style.display='')};
 nd.addEventListener('dragstart',e=>{const id=nid(e);if(!id||editing||linkMode||sumMode||e.target.closest('video,.rz')){e.preventDefault();return}
  if(!sels.has(id))select(id);
- dragId=id;dragIds=dragList(id);e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
+ dragId=id;dragIds=dragList(id);e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move';
+ lk.querySelectorAll('path[data-c]').forEach(p=>{if(dragIds.includes(+p.dataset.c))p.style.display='none'});
+ /* 拖拽预览包含选中节点、已展开的可见子节点及它们之间的连线（不含父节点连线） */
+ const pv=[],seen=new Set(),edges=[];
+ const walk=(j,p)=>{if(seen.has(j))return;seen.add(j);const o=els[j];if(!o)return;pv.push(j);if(p)edges.push([p,j]);
+  if(o.n.fold)return;o.n.children.forEach(c=>els[c.id]&&walk(c.id,j))};
+ dragIds.forEach(i=>walk(i,0));
+ const rs={};pv.forEach(i=>{rs[i]=els[i].el.getBoundingClientRect()});
+ const rl=pv.map(i=>rs[i]).filter(r=>r&&r.width);
+ if(rl.length){
+  const k=view.k,x1=Math.min(...rl.map(r=>r.left)),y1=Math.min(...rl.map(r=>r.top)),x2=Math.max(...rl.map(r=>r.right)),y2=Math.max(...rl.map(r=>r.bottom));
+  const box=document.createElement('div');box.style.cssText=`position:fixed;left:-9999px;top:0;width:${x2-x1}px;height:${y2-y1}px;pointer-events:none`;
+  const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  sv.setAttribute('width',x2-x1);sv.setAttribute('height',y2-y1);sv.style.cssText='position:absolute;left:0;top:0;overflow:visible';
+  let ps='';
+  edges.forEach(([p,c])=>{const a=rs[p],b=rs[c],ax=a.left-x1,ay=a.top-y1,aw=a.width,ah=a.height,bx=b.left-x1,by=b.top-y1,bw=b.width,bh=b.height;
+   const acx=ax+aw/2,bcx=bx+bw/2,acy=ay+ah/2,bcy=by+bh/2;let d;
+   if(Math.abs(bcx-acx)>=Math.abs(bcy-acy)){const R=bcx>acx,x0=R?ax+aw:ax,x1b=R?bx:bx+bw,mx=(x0+x1b)/2;d=`M${x0},${acy} C${mx},${acy} ${mx},${bcy} ${x1b},${bcy}`}
+   else{const D=bcy>acy,y0=D?ay+ah:ay,y1b=D?by:by+bh,my=(y0+y1b)/2;d=`M${acx},${y0} C${acx},${my} ${bcx},${my} ${bcx},${y1b}`}
+   ps+=`<path d="${d}" fill="none" stroke="${els[c]?els[c].col:'#888'}" stroke-width="2"/>`});
+  sv.innerHTML=ps;box.appendChild(sv);
+  pv.forEach(i=>{const o=els[i];if(!o)return;const r=rs[i];if(!r.width)return;
+   const c=o.el.cloneNode(true);c.classList.remove('ed','drop','drop-a','drop-b');c.querySelectorAll('.rz').forEach(n=>n.remove());
+   c.style.cssText=`position:absolute;left:${r.left-x1}px;top:${r.top-y1}px;width:${r.width/k}px;height:${r.height/k}px;margin:0;transform:scale(${k});transform-origin:0 0;box-sizing:border-box;`;
+   c.style.setProperty('--c',o.col);box.appendChild(c)});
+  document.body.appendChild(box);e.dataTransfer.setDragImage(box,e.clientX-x1,e.clientY-y1);dragImg=box}
+ });
 nd.addEventListener('dragover',e=>{const id=nid(e);if(!dragId||!id)return;
  if(dragIds.includes(id)||dragIds.some(x=>find(x)&&isDesc(find(x).n,id)))return;e.preventDefault();
  const tid=dropAt(e.clientX,e.clientY,dragIds);if(!tid)clearDrop()});
 nd.addEventListener('dragleave',e=>{const el=e.target.closest('.node');el&&el.classList.remove('drop','drop-b','drop-a')});
 nd.addEventListener('drop',e=>{e.preventDefault();const id=nid(e);const tid=dropAt(e.clientX,e.clientY,dragIds);const m=dropMode;clearDrop();
- if(dragId&&tid)moveMany(dragIds.length?dragIds:[dragId],tid,m);dragId=0;dragIds=[]});
-nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop()});
+ if(dragId&&tid)moveMany(dragIds.length?dragIds:[dragId],tid,m);dragId=0;dragIds=[];clearDragImg()});
+nd.addEventListener('dragend',()=>{dragId=0;dragIds=[];clearDrop();clearDragImg()});
 
 let pan=null,pinch=null;const touches=new Map();
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
