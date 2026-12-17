@@ -28,6 +28,8 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .menu button:hover{background:color-mix(in srgb,var(--acc) 15%,transparent)}
 .menu.node-menu{min-width:0;width:max-content}
 .menu.node-menu button{text-align:center;padding:8px 12px}
+.menu.save-menu{min-width:88px}
+.menu.save-menu button{text-align:center;padding:8px 6px}
 #msg{font-size:12px;color:var(--mut);margin-left:auto;white-space:nowrap}
 #cv{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none}
 #cv.pan{cursor:grabbing}
@@ -151,7 +153,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 <script>
 const COL=['#fa5252','#ff8a3d','#e5a400','#40c057','#20c997','#339af0','#5c7cfa','#845ef7','#f06595'];
 let uid=0;const mk=(t,c=[])=>({id:++uid,text:t,fold:false,children:c});
-let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,linkDir=1,linkMenu=null,lastLinkTap=0,lastLinkIdx=-1,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
+let root=null,sel=0,sels=new Set(),selMode=false,linkMode=false,linkFrom=0,linkDir=1,linkMenu=null,saveMenu=null,exporting=false,lastLinkTap=0,lastLinkIdx=-1,sumMode=false,sumParents=[],selLink=-1,editing=null,editGrace=0,hist=[],fut=[],view={x:0,y:0,k:1},bb={x1:0,y1:0,x2:1,y2:1},els={},linkHits=[];
 let maps=[],cur=0,autoFit=false,pulling=false;
 const KEY='mm-edit-v1',API='https://api.funbua.uk',TOKEN_KEY=KEY+'-token',USER_KEY=KEY+'-user';
 let token='',account='',syncing=false,dirty=false,dels={};
@@ -313,7 +315,7 @@ function render(){
 /* 折叠/展开动画：纯数值插值驱动节点位移和每帧连线，不读写 DOM 尺寸，避免卡顿 */
 let animCleanup=null,animMap=null,lastGeo={};
 function animateChange(oldH){
- if(!Object.keys(oldH).length)return;
+ if(exporting||!Object.keys(oldH).length)return;
  const pm={};(function w(n,p){pm[n.id]=p;n.children.forEach(c=>w(c,n.id))})(root,0);
  const items=[],ghosts=[];
  for(const id in els){
@@ -535,7 +537,7 @@ function fit(){const r=cv.getBoundingClientRect(),p=40,bw=bb.x2-bb.x1,bh=bb.y2-b
  const k=Math.min((r.width-p*2)/bw,(r.height-p*2)/bh,1.4);view.k=k;
  view.x=(r.width-bw*k)/2-bb.x1*k;view.y=(r.height-bh*k)/2-bb.y1*k;apply();}
 function setFit(on){autoFit=on;$('bFit').classList.toggle('on',on);$('bFit').title=on?'自动适应已开启，点击关闭':'点击开启自动适应';try{localStorage.setItem(KEY+'-fit',on?'1':'0')}catch(e){}if(on)fit()}
-function zoomAt(px,py,f){const nk=Math.min(4,Math.max(.2,view.k*f));f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;apply();}
+function zoomAt(px,py,f){const nk=Math.min(4,Math.max(Number.MIN_VALUE,view.k*f));f=nk/view.k;view.x=px-(px-view.x)*f;view.y=py-(py-view.y)*f;view.k=nk;apply();}
 function msg(t){$('msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('msg').textContent='',1800)}
 
 /* ---------- map management & local file ---------- */
@@ -548,6 +550,84 @@ function delMap(){if(maps.length<2)return msg('至少保留一张导图');if(!co
 function saveFile(){save();const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(maps,null,2)],{type:'application/json'}));
  a.download='思维导图-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg('已保存导图到本地')}
+/* ---------- 导出选中节点为图片：子树全部展开，复用现有布局 ---------- */
+const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+function buildExportSVG(){
+ if(editing)finish(true);
+ const r=find(sel);if(!r)return null;
+ const wasRoot=root,wasSel=sel,wasSels=new Set(sels),wasSelLink=selLink;
+ exporting=true;selLink=-1;
+ const sub=JSON.parse(JSON.stringify(r.n));
+ (function w(n){n.fold=false;n.lf=false;n.rf=false;delete n.hide;delete n.solo;(n.children||[]).forEach(w)})(sub);
+ const nm=(sub.text.split('\n')[0].slice(0,20).replace(/[\\/:*?"<>|]/g,'')||'导图');
+ root=sub;sel=sub.id;sels=new Set([sub.id]);animCleanup&&animCleanup();animCleanup=null;
+ render();
+ const de=document.documentElement,cs=getComputedStyle(de),cv=n=>cs.getPropertyValue('--'+n).trim();
+ const x=bb.x1-24,y=bb.y1-24,w=bb.x2-bb.x1+48,h=bb.y2-bb.y1+48;
+ /* 节点用原生 SVG 绘制：foreignObject 在 SVG-as-img(PNG) 下不渲染，故不用 */
+ const clean=s=>String(s).replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+  .replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ').replace(/[*`~_]/g,'');
+ /* 圆点按布局公式算，与连线锚点同源：OH 为按钮外伸、TW 为直径，中心距边框 OH-TW/2 */
+ const coarse=matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints||0)>0;
+ const OFF=(coarse?17:12)-(coarse?16:11)/2,TW=coarse?16:11,vert=mode==='d'||mode==='u';
+ let nodes='';
+ for(const id in els){
+  const o=els[id],g=lastGeo[id];if(!g)continue;
+  const col=o.col.startsWith('var(')?cv('fg'):o.col,fs=o.d===0?20:15,fw=o.d===0?700:400;
+  let ts='';String(o.n.text).split('\n').forEach((ln,i)=>{
+   ts+=`<tspan x="${g.x+8}" dy="${i?fs*1.3:fs+3}">${esc(clean(ln))}</tspan>`});
+  nodes+=`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="6" fill="none" stroke="${col}"/><text x="${g.x+8}" y="${g.y}" font-family="-apple-system,PingFang SC,Microsoft YaHei,sans-serif" font-size="${fs}" font-weight="${fw}" fill="${cv('fg')}">${ts}</text>`;
+  /* 连线两端圆点都画：.c 朝子节点、.p 朝父节点；双向根节点 .tr/.tl 在左右 */
+  o.el.querySelectorAll('.tog').forEach(tg=>{
+   let cx=g.x+g.w/2,cy=g.y+g.h/2;
+   const dir=DIR[id]||1;
+   if(tg.dataset.side)cx=tg.dataset.side==='r'?g.r+OFF:g.x-OFF;
+   else if(vert){
+    const childDown=mode==='d';
+    const atBottom=tg.dataset.act==='c'?childDown:!childDown;
+    cy=atBottom?g.b+OFF:g.y-OFF;
+   }else{
+    const toward=tg.dataset.act==='c'?dir:-dir;
+    cx=toward>0?g.r+OFF:g.x-OFF;
+   }
+   nodes+=`<circle cx="${cx}" cy="${cy}" r="${TW/2}" fill="${cv('bg')}" stroke="${col}" stroke-width="1.5"/>`;
+  });
+ }
+ /* 连线直接复用布局算出的 path，坐标与节点同源，必然相连；补 fill:none 防黑色填充 */
+ const paths=lk.innerHTML.replace(/<path(?![^>]*\bfill=)[^>]*>/g,m=>m.replace('<path','<path fill="none"'));
+ const vars=['bg','fg','mut','pn','bd','acc'].map(k=>`--${k}:${cv(k)}`).join(';');
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w)}" height="${Math.ceil(h)}" viewBox="${x} ${y} ${w} ${h}"><style>:root{${vars}}</style><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${cv('bg')||'#fff'}"/>${paths}${nodes}</svg>`;
+ root=wasRoot;sel=wasSel;sels=wasSels;selLink=wasSelLink;
+ render();exporting=false;
+ return{svg,w,h,nm};
+}
+function saveImage(type){
+ const g=buildExportSVG();if(!g)return;
+ const name=g.nm+'-'+new Date().toISOString().slice(0,10);
+ const blob=new Blob([g.svg],{type:'image/svg+xml;charset=utf-8'});
+ if(type==='svg'){dl(blob,name+'.svg');msg('已导出 SVG');return}
+ const url=URL.createObjectURL(blob),img=new Image();
+ img.onerror=()=>{URL.revokeObjectURL(url);msg('PNG 渲染失败，请改用 SVG')};
+ img.onload=()=>{try{
+  const c=document.createElement('canvas'),s=2;
+  c.width=Math.ceil(g.w*s);c.height=Math.ceil(g.h*s);
+  const x=c.getContext('2d');x.scale(s,s);x.drawImage(img,0,0,g.w,g.h);URL.revokeObjectURL(url);
+  c.toBlob(b=>{if(b){dl(b,name+'.png');msg('已导出 PNG')}else msg('PNG 导出失败，请改用 SVG')},'image/png');
+ }catch(e){URL.revokeObjectURL(url);msg('PNG 导出失败：'+e.message)}};
+ img.src=url;
+}
+function closeSaveMenu(){if(saveMenu){saveMenu.remove();saveMenu=null}}
+function openSaveMenu(){
+ if(saveMenu){closeSaveMenu();return}
+ const r=$('bSave').getBoundingClientRect();
+ const m=document.createElement('div');m.className='menu save-menu';
+ m.innerHTML='<button data-t="json">JSON 文件</button><button data-t="png">PNG 图片</button><button data-t="svg">SVG 图片</button>';
+ m.querySelectorAll('button').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const t=x.dataset.t;closeSaveMenu();if(t==='json')saveFile();else saveImage(t)});
+ document.body.appendChild(m);
+ const mr=m.getBoundingClientRect();
+ let left=Math.min(r.left,innerWidth-mr.width-8);if(left<8)left=8;
+ let top=r.bottom+6;if(top+mr.height>innerHeight-8)top=Math.max(8,r.top-mr.height-6);
+ m.style.left=left+'px';m.style.top=top+'px';saveMenu=m}
 function openFile(f){const r=new FileReader();r.onload=()=>{try{
  const d=JSON.parse(r.result);const list=Array.isArray(d)?d:([d]);
  const ok=list.map(m=>m&&m.root&&Array.isArray(m.root.children)?{mid:m.mid||gid(),name:m.name||'导入导图',root:m.root}
@@ -1141,7 +1221,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{
  if(pinch&&touches.has(e.pointerId)){touches.set(e.pointerId,pt(e));const [a,b]=[...touches.values()];
   const d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
-  const k=Math.min(4,Math.max(.2,pinch.k*d/pinch.d)),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
+  const k=Math.min(4,Math.max(Number.MIN_VALUE,pinch.k*d/pinch.d)),wx=(pinch.cx-pinch.vx)/pinch.k,wy=(pinch.cy-pinch.vy)/pinch.k;
   view.k=k;view.x=cx-wx*k;view.y=cy-wy*k;apply();suppressTap=Date.now()+400;return}
  if(!pan||e.pointerId!==pan.id)return;
  pan.cx=e.clientX;pan.cy=e.clientY;
@@ -1168,6 +1248,7 @@ document.addEventListener('keydown',e=>{
  if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
  const mod=e.ctrlKey||e.metaKey;
  if(e.key==='Escape'&&linkMenu){e.preventDefault();closeLinkMenu();return}
+ if(e.key==='Escape'&&saveMenu){e.preventDefault();closeSaveMenu();return}
  if(e.key==='Escape'&&nodeMenu){e.preventDefault();closeNodeMenu();return}
  if(e.key==='Escape'&&(linkMode||sumMode)){e.preventDefault();linkMode?setLinkMode(false):setSumMode(false);return}
  if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
@@ -1222,10 +1303,10 @@ $('bMulti').onclick=()=>setMulti(!selMode);
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bCopyN').onclick=copySelected;$('bPaste').onclick=pasteFromClip;$('bCopy').onclick=()=>copyText(toMd());
 $('bAiCfg').onclick=aiSettings;$('bAi').onclick=aiOptimize;
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
-$('bSave').onclick=saveFile;$('bOpen').onclick=()=>$('file').click();
+$('bSave').onclick=openSaveMenu;$('bOpen').onclick=()=>$('file').click();
 $('bLogin').onclick=()=>{if(!token)return login();pullMaps()};
 $('bLogout').onclick=()=>{token='';account='';try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY)}catch(e){}syncBtn(0);authUI();msg('已退出登录')};
-document.addEventListener('pointerdown',e=>{if(linkMenu&&!linkMenu.contains(e.target)&&e.target!==$('bLink'))closeLinkMenu();if(nodeMenu&&!nodeMenu.contains(e.target))closeNodeMenu()},true);
+document.addEventListener('pointerdown',e=>{if(linkMenu&&!linkMenu.contains(e.target)&&e.target!==$('bLink'))closeLinkMenu();if(saveMenu&&!saveMenu.contains(e.target)&&e.target!==$('bSave'))closeSaveMenu();if(nodeMenu&&!nodeMenu.contains(e.target))closeNodeMenu()},true);
 $('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
 ['bChild','bSib','bEdit','bSplit','bLink','bSum','bDel','bHide','bMulti','bUndo','bRedo','bCopyN','bPaste','bNew','bDelMap','bSave','bOpen','bLogin','bLogout','bAiCfg','bAi'].forEach(i=>$(i).addEventListener('mousedown',e=>e.preventDefault()));
 function syncViewport(){const v=visualViewport;
