@@ -263,7 +263,7 @@ const topNode=()=>{
  const st=soloStack();if(!st.length)return root;
  for(let i=st.length-1;i>=0;i--){const r=find(st[i]);if(r)return r.n;st.splice(i,1)}
  setSolo(st);return root};
-function render(){
+function render(pin){
  if(animCleanup)animCleanup();
  if(!sels.has(sel))sels=new Set([sel]);
  const oldH={};for(const id in els){const e=els[id].el;if(e.isConnected){const g=lastGeo[id];oldH[id]={html:e.outerHTML,x:g?g.x:e.offsetLeft,y:g?g.y:e.offsetTop,w:g?g.w:e.offsetWidth,h:g?g.h:e.offsetHeight,col:e.style.getPropertyValue('--c')}}}
@@ -276,8 +276,8 @@ function render(){
  (function m(n,d,col){meta.set(n.id,{d,col});
   const ch=n.children;
   if(n===root&&mode==='b'){const half=Math.ceil(ch.length/2);
-   ch.forEach((c,i)=>m(c,d+1,COL[ci(i<half?i:i-half)]))}
-  else ch.forEach((c,i)=>m(c,d+1,COL[ci(i)]));
+   ch.forEach((c,i)=>m(c,d+1,COL[ci((i<half?i:i-half)+d)]))}
+  else ch.forEach((c,i)=>m(c,d+1,COL[ci(i+d)]));
  })(root,0,'var(--fg)');
  /* 聚焦分支时左侧按钮显示上面被隐藏的层数 */
  const soloLen=soloStack().length;
@@ -310,11 +310,11 @@ function render(){
    }else n.children.forEach(c=>{if(!c.hide)w(c,sd+1,scl)});
   }
  })(top,0,'var(--fg)');
- layout();animateChange(oldH);
+ layout();animateChange(oldH,pin);
  $('bShowHidden').hidden=!(function f(n){return n.children.some(c=>c.hide||f(c))})(root);}
 /* 折叠/展开动画：纯数值插值驱动节点位移和每帧连线，不读写 DOM 尺寸，避免卡顿 */
 let animCleanup=null,animMap=null,lastGeo={};
-function animateChange(oldH){
+function animateChange(oldH,pin){
  if(exporting||!Object.keys(oldH).length)return;
  const pm={};(function w(n,p){pm[n.id]=p;n.children.forEach(c=>w(c,n.id))})(root,0);
  const items=[],ghosts=[];
@@ -357,6 +357,11 @@ function animateChange(oldH){
     else{const D=by>ay,y0=D?pr.b:pr.y,y1=D?gr.y:gr.b,my=(y0+y1)/2;d=`M${ax},${y0} C${ax},${my} ${bx},${my} ${bx},${y1}`}
     ps+=`<path d="${d}" fill="none" stroke="${g.o.col||'#888'}" stroke-width="2" stroke-linecap="round"/>`});
    overlay.innerHTML=ps;overlay.style.opacity=Math.max(0,1-p)}
+  if(pin&&animMap[pin.id]){
+   const g=animMap[pin.id],cr=cv.getBoundingClientRect();
+   const x=cr.left+view.x+(g.x+g.w/2)*view.k,y=cr.top+view.y+(g.y+g.h/2)*view.k;
+   if(Math.abs(x-pin.x)>.1||Math.abs(y-pin.y)>.1){view.x+=pin.x-x;view.y+=pin.y-y;apply()}
+  }
   layout();
  };
  const cleanup=()=>{cancelAnimationFrame(raf);items.forEach(st=>{st.el.style.transform='';st.el.style.opacity=''});ghosts.forEach(g=>g.el.remove());overlay&&overlay.remove();animMap=null;animCleanup=null};
@@ -643,7 +648,7 @@ function push(){touch();hist.push(snap());if(hist.length>100)hist.shift();fut=[]
 function restore(s){root=JSON.parse(s);selLink=-1;touch();fixUid();if(!find(sel))sel=root.id;render();save();if(autoFit)fit()}
 function undo(){if(!hist.length)return;fut.push(snap());restore(hist.pop())}
 function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
-function done(){render();save();if(autoFit)fit()}
+function done(pin){render(pin);save();if(autoFit&&!pin)fit()}
 const openNode=n=>{n.fold=false;if(n===root&&mode==='b'){n.lf=false;n.rf=false}};
 function addChild(id){const r=find(id);push();openNode(r.n);const c=mk('新节点');r.n.children.push(c);sel=c.id;done();edit(c.id,true)}
 function addSib(id){const r=find(id);if(!r.p)return addChild(id);push();openNode(r.p);const c=mk('新节点');r.p.children.splice(r.i+1,0,c);sel=c.id;done();edit(c.id,true)}
@@ -686,11 +691,13 @@ function toggleSide(id,side){const r=find(id);if(!r)return;push();const n=r.n,ke
 /* 父侧按钮：只看当前分支；再点回到上一层聚焦状态，全部退回后才恢复完整导图 */
 function foldSiblings(id){
  const r=find(id);if(!r||!r.p)return;
+ const o=els[id],rr=o&&o.el.getBoundingClientRect();
+ const pin=rr?{id,x:rr.left+rr.width/2,y:rr.top+rr.height/2}:null;
  push();
  const st=soloStack();
  if(st[st.length-1]===id)st.pop();else st.push(id);
  setSolo(st);
- sel=id;sels=new Set([id]);done()}
+ sel=id;sels=new Set([id]);done(pin)}
 /* ---------- 多个父节点关联到同一个子节点 ---------- */
 const linksOf=()=>Array.isArray(root.links)?root.links:[];
 const shortTxt=n=>n.text.split('\n')[0].slice(0,10)||'节点';
