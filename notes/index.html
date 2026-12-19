@@ -202,7 +202,8 @@ body[data-mode=dots] .node.ed .t{white-space:pre;overflow:visible}
 .node.cs-d:has(.tog.c) .add,.node.cs-d:has(.tog.c) .brk{bottom:-30px}
 .node.cs-u .add,.node.cs-u:has(.tog.c) .add,.node.cs-u .brk,.node.cs-u:has(.tog.c) .brk{left:50%;right:auto;margin-left:-9px;bottom:auto;top:-19px;transform:none}
 .node.cs-u:has(.tog.c) .add,.node.cs-u:has(.tog.c) .brk{top:-30px}
-.hint{flex:none;padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--mut);border-top:1px solid var(--bd);background:var(--pn);overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.hint{flex:none;padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--mut);border-top:1px solid var(--bd);background:var(--pn);overflow-x:auto;white-space:nowrap;scrollbar-width:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.hint.dragging{cursor:grabbing}
 kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4px;background:var(--bg)}
 @media(max-width:640px){.bar{--bh:28px;gap:5px;padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px}.bar button,.bar select,.bar #search{font-size:12px;padding:0 8px}.bar .searchwrap:has(#bClearSearch:not([hidden])) #search{padding-right:calc(var(--bh)*2/3 + 8px)}.bar #bPrev,.bar #bNext,.bar #bClearSearch{padding:0}.menu button{font-size:12px;padding:5px 8px}.node{font-size:16px}.node.d0{font-size:22px}}
 @media(pointer:coarse){.bar button,.bar select,.bar #search{min-height:34px}.rz{width:11px;height:11px;right:-5px;bottom:-5px}.tog{width:16px;height:16px;font-size:8px;line-height:11px}.tog.tr{right:-17px;left:auto}.tog.tl{left:-17px;right:auto}.node.cs-r .tog.c{right:-17px;left:auto}.node.cs-r .tog.p{left:-17px;right:auto}.node.cs-l .tog.c{left:-17px;right:auto}.node.cs-l .tog.p{right:-17px;left:auto}.node.cs-d .tog.c,.node.cs-u .tog.c,.node.cs-d .tog.p,.node.cs-u .tog.p{margin-left:-8px}.node.cs-d .tog.c{bottom:-17px}.node.cs-d .tog.p{top:-17px}.node.cs-u .tog.c{top:-17px}.node.cs-u .tog.p{bottom:-17px}.add,.brk{width:24px;height:24px;left:calc(100% + 1px)}.node.L .add,.node.L .brk{right:calc(100% + 1px)}.node:has(.tog.c) .add,.node:has(.tog.tr) .add,.node:has(.tog.c) .brk,.node:has(.tog.tr) .brk{left:calc(100% + 17px)}.node.L:has(.tog.c) .add,.node.L:has(.tog.c) .brk{left:auto;right:calc(100% + 17px)}.node.cs-d .add,.node.cs-d:has(.tog.c) .add,.node.cs-d .brk,.node.cs-d:has(.tog.c) .brk{margin-left:-12px;bottom:-25px;left:50%;right:auto;top:auto}.node.cs-d:has(.tog.c) .add,.node.cs-d:has(.tog.c) .brk{bottom:-41px}.node.cs-u .add,.node.cs-u:has(.tog.c) .add,.node.cs-u .brk,.node.cs-u:has(.tog.c) .brk{margin-left:-12px;top:-25px;left:50%;right:auto;bottom:auto}.node.cs-u:has(.tog.c) .add,.node.cs-u:has(.tog.c) .brk{top:-41px}.add::before{width:12px;height:12px;background-size:12px 2px,2px 12px}.brk svg{width:16px;height:16px}}
@@ -1998,6 +1999,22 @@ bar.addEventListener('click',e=>{
  const s=e.target.closest('select');
  if(s&&s.parentNode===bar&&s.showPicker){s.focus();try{s.showPicker()}catch(_){}}
 },true);
+/* 底部提示栏桌面端左键按住拖动横向滚动 */
+const hint=document.querySelector('.hint');
+let hintDrag=null;
+hint.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='mouse'||e.button!==0)return;
+ hintDrag={id:e.pointerId,x:e.clientX,y:e.clientY,sl:hint.scrollLeft,moved:false};
+});
+hint.addEventListener('pointermove',e=>{
+ if(!hintDrag||e.pointerId!==hintDrag.id)return;
+ const dx=e.clientX-hintDrag.x,dy=e.clientY-hintDrag.y;
+ if(!hintDrag.moved){if(Math.abs(dx)<6||Math.abs(dx)<=Math.abs(dy))return;hintDrag.moved=true;hint.classList.add('dragging');hint.setPointerCapture(e.pointerId)}
+ e.preventDefault();hint.scrollLeft=hintDrag.sl-dx;
+});
+const hintEnd=e=>{if(!hintDrag||e.pointerId!==hintDrag.id)return;const m=hintDrag.moved;hintDrag=null;
+ if(m){hint.classList.remove('dragging');try{hint.releasePointerCapture(e.pointerId)}catch(_){}}};
+hint.addEventListener('pointerup',hintEnd);hint.addEventListener('pointercancel',hintEnd);
 /* 父级 #cv 是 touch-action:none，CSS 无法让子元素原生横滚：手动拖动滚动，并在拖动后屏蔽点击 */
 let nbDrag=null,nbNoClick=false;
 nodeBar.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;nbDrag={id:e.pointerId,x:e.clientX,y:e.clientY,sl:nodeBar.scrollLeft,moved:false}});
