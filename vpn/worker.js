@@ -301,13 +301,14 @@ async function autoRenewUser(DB, user) {
   else if (user.balance >= mp) { dur = 30; pr = mp; }
   else return null;
 
-  // 自动续费专属福利：每次续费额外赠送 2 天
-  const actualDays = dur + 2;
+  // 自动续费专属福利：月付 +2 天，年付 +20 天
+  const yr = dur === 365;
+  const bonus = yr ? 20 : 2;
+  const actualDays = dur + bonus;
 
   const lc = await DB.prepare('SELECT key, value FROM link WHERE key IN (?,?,?,?)').bind('clash_monthly','v2ray_monthly','clash_yearly','v2ray_yearly').all();
   const cfg = {}; lc.results.forEach(r => cfg[r.key] = r.value);
   const ne = new Date(); ne.setDate(ne.getDate() + actualDays);
-  const yr = dur === 365;
   const cl = user.v_link_clash || (yr ? cfg.clash_yearly : cfg.clash_monthly);
   const v2 = user.v_link_v2ray || (yr ? cfg.v2ray_yearly : cfg.v2ray_monthly);
 
@@ -354,19 +355,19 @@ async function autoRenewUser(DB, user) {
 
     // 给用户发送通知（多语言）
     await DB.prepare('INSERT INTO messages (username, content, created_at, is_read) VALUES (?, ?, ?, 0)').bind(user.username, nt({
-      cn: `您的VIP已自动续费成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送2天）`,
-      en: `Your VIP has been automatically renewed successfully! Amount: ¥${pr}, Days: ${actualDays} (incl. 2 bonus days)`,
-      jp: `VIPの自動更新が成功しました！金額：${pr}円、日数：${actualDays}日（自動更新ボーナス2日含む）`,
-      kr: `VIP 자동 갱신 성공! 금액: ¥${pr}, 일수: ${actualDays}일 (자동 갱신 보너스 2일 포함)`,
-      es: `¡Renovación automática de VIP exitosa! Monto: ¥${pr}, Días: ${actualDays} (incl. 2 días de regalo)`,
-      vi: `Gia hạn VIP tự động thành công! Số tiền: ¥${pr}, Ngày: ${actualDays} (gồm 2 ngày tặng thêm)`,
-      ar: `تم تجديد VIP تلقائيًا بنجاح! المبلغ: ¥${pr}, الأيام: ${actualDays} (يشمل يومين هدية)`,
-      ru: `Автоматическое продление VIP успешно! Сумма: ¥${pr}, Дни: ${actualDays} (включая 2 бонусных дня)`
+      cn: `您的VIP已自动续费成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送${bonus}天）`,
+      en: `Your VIP has been automatically renewed successfully! Amount: ¥${pr}, Days: ${actualDays} (incl. ${bonus} bonus days)`,
+      jp: `VIPの自動更新が成功しました！金額：${pr}円、日数：${actualDays}日（自動更新ボーナス${bonus}日含む）`,
+      kr: `VIP 자동 갱신 성공! 금액: ¥${pr}, 일수: ${actualDays}일 (자동 갱신 보너스 ${bonus}일 포함)`,
+      es: `¡Renovación automática de VIP exitosa! Monto: ¥${pr}, Días: ${actualDays} (incl. ${bonus} días de regalo)`,
+      vi: `Gia hạn VIP tự động thành công! Số tiền: ¥${pr}, Ngày: ${actualDays} (gồm ${bonus} ngày tặng thêm)`,
+      ar: `تم تجديد VIP تلقائيًا بنجاح! المبلغ: ¥${pr}, الأيام: ${actualDays} (يشمل ${bonus} يوم هدية)`,
+      ru: `Автоматическое продление VIP успешно! Сумма: ¥${pr}, Дни: ${actualDays} (включая ${bonus} бонусных дней)`
     }), nowStr).run();
     
     // 给管理员发送通知（仅中文）
-    await DB.prepare('INSERT INTO messages (username, content, created_at, is_read) VALUES (?, ?, ?, 0)').bind('immmor', `用户 ${user.username} 自动续费VIP成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送2天）`, nowStr).run();
-    await notifyAdmin('VIP自动续费', `用户 ${user.username} 自动续费VIP成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送2天）`);
+    await DB.prepare('INSERT INTO messages (username, content, created_at, is_read) VALUES (?, ?, ?, 0)').bind('immmor', `用户 ${user.username} 自动续费VIP成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送${bonus}天）`, nowStr).run();
+    await notifyAdmin('VIP自动续费', `用户 ${user.username} 自动续费VIP成功！金额：${pr}元，天数：${actualDays}天（含自动续费赠送${bonus}天）`);
     
     return { username: user.username, amount: pr, days: actualDays };
   }
@@ -750,6 +751,35 @@ export default {
           msg: "数据库绑定失败！请检查Worker的D1绑定配置",
           error: "D1 database instance is undefined"
         }, 500);
+      }
+
+      // ========== 思维导图同步：独立 mind_maps 表，复用 p_token 登录态 ==========
+      if (path === '/api/mindmaps' && (request.method === 'GET' || request.method === 'PUT')) {
+        let params = {};
+        if (request.method === 'PUT') {
+          try { params = await request.json(); } catch (e) { return resJson({ success: false, message: '请求格式错误' }, 400); }
+        }
+        const authToken = params.p_token ||
+          (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim() ||
+          url.searchParams.get('p_token') || '';
+        if (!authToken) return resJson({ success: false, message: '请先登录' }, 401);
+        const tokenExp = getLoginExp(authToken);
+        if (!tokenExp || Date.now() > tokenExp) return resJson({ success: false, message: '登录已过期，请重新登录' }, 401);
+        const user = await DB.prepare('SELECT username FROM user WHERE p_token = ?').bind(authToken).first();
+        if (!user) return resJson({ success: false, message: '登录态无效，请重新登录' }, 401);
+        if (request.method === 'GET') {
+          const row = await DB.prepare('SELECT data, updated_at FROM mind_maps WHERE username = ?').bind(user.username).first();
+          let maps = null;
+          if (row?.data) { try { maps = JSON.parse(row.data); } catch (e) {} }
+          return resJson({ success: true, maps, updated_at: row?.updated_at || null });
+        }
+        const maps = params.maps;
+        if (!Array.isArray(maps)) return resJson({ success: false, message: '导图数据格式错误' }, 400);
+        const data = JSON.stringify(maps);
+        const updatedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        await DB.prepare('INSERT INTO mind_maps (username, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+          .bind(user.username, data, updatedAt).run();
+        return resJson({ success: true, message: '同步成功', updated_at: updatedAt });
       }
 
       // ========== App 更新检查：版本号匹配检测，按平台+架构返回下载链接 ==========
@@ -1681,8 +1711,8 @@ export default {
         let result;
         try {
           result = await DB
-            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, max_devices, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 3, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)')
-            .bind(username, password, finalBalance, new Date().toISOString().slice(0, 19).replace('T', ' '), userInviteCode, '', '', '', pricePlanStr, '{}', securityAnswer || '', '[]', source || '', site || '', notTrustedValue, '[]', web3AddressLower || '', newCardNumber)
+            .prepare('INSERT INTO user (username, password, balance, v_expire_date, learn_vip_expire_date, monthly_quota, max_devices, used_quota, quota_reset_date, invite_code, v_token, v_link_clash, v_link_v2ray, price_plan, survey, security_answer, fetch_link, source, site, trusted, auto_rewn, vorders, web3_address, card_number) VALUES (?, ?, ?, NULL, NULL, 153600, 3, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(username, password, finalBalance, new Date().toISOString().slice(0, 19).replace('T', ' '), userInviteCode, '', '', '', pricePlanStr, '{}', securityAnswer || '', '[]', source || '', site || '', notTrustedValue, 0, '[]', web3AddressLower || '', newCardNumber)
             .run();
         } catch (e) {
           // 捕获 UNIQUE 约束冲突 → 用户名已存在（并发注册竞争时触发）
