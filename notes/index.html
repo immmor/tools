@@ -1928,77 +1928,99 @@ nodeBar.addEventListener('pointerenter',()=>{nbHover=true;clearTimeout(nbTimer)}
 nodeBar.addEventListener('pointerleave',()=>{nbHover=false;nbSchedule()});
 nodeBar.addEventListener('pointerdown',()=>{nbSchedule()});
 nodeBar.addEventListener('wheel',e=>{nodeBar.scrollLeft+=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY);e.preventDefault();e.stopPropagation()},{passive:false});
-/* 顶栏：空白处左键按住拖动横向滚动；按钮/下拉框/搜索框上按住拖动调整顺序 */
+/* 顶栏：空白处拖动横滚；控件上鼠标拖动/触屏长按排序，顺序存本地 */
 const bar=document.querySelector('.bar'),BAR_ORDER_KEY=KEY+'-bar-order';
-const barCtl=()=>[...bar.children].filter(e=>e.tagName==='BUTTON'||e.tagName==='SELECT'||e.classList.contains('searchwrap'));
-(function applyBarOrder(){
+const barCtl=()=>[...bar.children].filter(e=>/^(BUTTON|SELECT)$/.test(e.tagName)||e.classList.contains('searchwrap'));
+(()=>{
  let order=[];try{order=JSON.parse(localStorage.getItem(BAR_ORDER_KEY))||[]}catch(e){}
  if(!order.length)return;
- const items=barCtl(),map=new Map(items.map(e=>[e.id,e])),known=new Set(),ordered=[];
- order.forEach(id=>{const el=map.get(id);if(el){ordered.push(el);known.add(id)}});
- const list=items.map(el=>known.has(el.id)?ordered.shift():el);
- const ph=items.map(el=>{const p=document.createComment('');bar.replaceChild(p,el);return p});
+ const items=barCtl(),map=new Map(items.map(e=>[e.id,e])),known=new Set(),seq=[];
+ order.forEach(id=>{const el=map.get(id);if(el){seq.push(el);known.add(id)}});
+ const list=items.map(el=>known.has(el.id)?seq.shift():el),ph=items.map(el=>{const p=document.createComment('');bar.replaceChild(p,el);return p});
  list.forEach((el,i)=>bar.replaceChild(el,ph[i]));
 })();
-let barDrag=null,barSort=null,barNoClick=false;
+const saveOrder=()=>{try{localStorage.setItem(BAR_ORDER_KEY,JSON.stringify(barCtl().map(e=>e.id)))}catch(_){}};
+function sortAt(x,drag){
+ const rest=barCtl().filter(e=>e!==drag),i=rest.findIndex(e=>{const r=e.getBoundingClientRect();return x<r.left+r.width/2});
+ rest.splice(i<0?rest.length:i,0,drag);
+ const cur=barCtl();if(cur.every((e,j)=>e===rest[j]))return;
+ const ph=cur.map(e=>{const p=document.createComment('');bar.replaceChild(p,e);return p});
+ rest.forEach((e,j)=>bar.replaceChild(e,ph[j]));
+}
+let bPan=null,sort=null,bTouch=null,noClick=false;
+const sortLive=s=>{
+ s.moved=true;bar.classList.add('sorting');s.el.classList.add('sorting');
+ requestAnimationFrame(function f(){
+  if(!s.moved)return;
+  const r=bar.getBoundingClientRect(),x=s.lx;
+  if(x<r.left+28)bar.scrollLeft-=12;else if(x>r.right-28)bar.scrollLeft+=12;
+  sortAt(x,s.el);requestAnimationFrame(f);
+ });
+};
+const sortDone=s=>{
+ s.moved=false;bar.classList.remove('sorting');s.el.classList.remove('sorting');saveOrder();
+ noClick=true;setTimeout(()=>noClick=false,s.wait||0);
+};
 bar.addEventListener('pointerdown',e=>{
  if(e.pointerType!=='mouse'||e.button!==0)return;
- const ctl=e.target.closest('button,select,.searchwrap');
- if(ctl&&ctl.parentNode===bar){
-  if(ctl.tagName==='SELECT'){if(!ctl.showPicker)return;e.preventDefault()}
-  barSort={el:ctl,id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,moved:false};
- }else if(!e.target.closest('select,input,.searchwrap'))barDrag={id:e.pointerId,x:e.clientX,y:e.clientY,sl:bar.scrollLeft,moved:false};
+ const el=e.target.closest('button,select,.searchwrap');
+ if(el&&el.parentNode===bar){
+  if(el.tagName==='SELECT'){if(!el.showPicker)return;e.preventDefault()}
+  sort={el,id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,moved:false};
+ }else if(!e.target.closest('select,input,.searchwrap'))bPan={id:e.pointerId,x:e.clientX,y:e.clientY,sl:bar.scrollLeft};
 });
-function barSortAt(x){
- const drag=barSort.el,rest=barCtl().filter(b=>b!==drag);
- let idx=rest.findIndex(b=>{const r=b.getBoundingClientRect();return x<r.left+r.width/2});
- if(idx<0)idx=rest.length;
- rest.splice(idx,0,drag);
- const cur=barCtl();if(cur.every((b,i)=>b===rest[i]))return;
- const ph=cur.map(b=>{const p=document.createComment('');bar.replaceChild(p,b);return p});
- rest.forEach((b,i)=>bar.replaceChild(b,ph[i]));
-}
 bar.addEventListener('pointermove',e=>{
- if(barDrag&&e.pointerId===barDrag.id){
-  const dx=e.clientX-barDrag.x,dy=e.clientY-barDrag.y;
-  if(!barDrag.moved){if(Math.abs(dx)<6||Math.abs(dx)<=Math.abs(dy))return;barDrag.moved=true;barNoClick=true;bar.classList.add('dragging');bar.setPointerCapture(e.pointerId)}
-  e.preventDefault();bar.scrollLeft=barDrag.sl-dx;return;
+ const p=bPan;
+ if(p&&e.pointerId===p.id){
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  if(!p.live){if(Math.abs(dx)<6||Math.abs(dx)<=Math.abs(dy))return;p.live=1;noClick=true;bar.classList.add('dragging');bar.setPointerCapture(e.pointerId)}
+  e.preventDefault();bar.scrollLeft=p.sl-dx;return;
  }
- if(!barSort||e.pointerId!==barSort.id)return;
- const dx=e.clientX-barSort.x,dy=e.clientY-barSort.y;
- if(!barSort.moved){
-  if(Math.abs(dx)<8||Math.abs(dx)<=Math.abs(dy))return;
-  barSort.moved=true;barNoClick=true;bar.classList.add('sorting');barSort.el.classList.add('sorting');
-  bar.setPointerCapture(e.pointerId);
-  requestAnimationFrame(function tick(){
-   if(!barSort||!barSort.moved)return;
-   const r=bar.getBoundingClientRect(),x=barSort.lx;
-   if(x<r.left+28)bar.scrollLeft-=12;else if(x>r.right-28)bar.scrollLeft+=12;
-   barSortAt(x);requestAnimationFrame(tick);
-  });
- }
- barSort.lx=e.clientX;barSortAt(e.clientX);e.preventDefault();
+ const s=sort;if(!s||e.pointerId!==s.id)return;
+ const dx=e.clientX-s.x,dy=e.clientY-s.y;
+ if(!s.moved){if(Math.abs(dx)<8||Math.abs(dx)<=Math.abs(dy))return;bar.setPointerCapture(e.pointerId);sortLive(s)}
+ s.lx=e.clientX;sortAt(e.clientX,s.el);e.preventDefault();
 });
 const barEnd=e=>{
- if(barDrag&&e.pointerId===barDrag.id){
-  const m=barDrag.moved;barDrag=null;
-  if(m){bar.classList.remove('dragging');try{bar.releasePointerCapture(e.pointerId)}catch(_){}setTimeout(()=>{barNoClick=false},0)}
+ if(bPan&&e.pointerId===bPan.id){
+  const live=bPan.live;bPan=null;
+  if(live){bar.classList.remove('dragging');try{bar.releasePointerCapture(e.pointerId)}catch(_){}setTimeout(()=>noClick=false,0)}
   return;
  }
- if(!barSort||e.pointerId!==barSort.id)return;
- const s=barSort;barSort=null;
+ const s=sort;if(!s||e.pointerId!==s.id)return;sort=null;
  if(!s.moved)return;
- bar.classList.remove('sorting');s.el.classList.remove('sorting');
  try{bar.releasePointerCapture(e.pointerId)}catch(_){}
- try{localStorage.setItem(BAR_ORDER_KEY,JSON.stringify(barCtl().map(b=>b.id)))}catch(_){}
- setTimeout(()=>{barNoClick=false},0);
+ sortDone(s);
 };
 bar.addEventListener('pointerup',barEnd);bar.addEventListener('pointercancel',barEnd);
 bar.addEventListener('click',e=>{
- if(barNoClick){e.preventDefault();e.stopPropagation();return}
+ if(noClick){e.preventDefault();e.stopPropagation();return}
  const s=e.target.closest('select');
  if(s&&s.parentNode===bar&&s.showPicker){s.focus();try{s.showPicker()}catch(_){}}
 },true);
+bar.addEventListener('touchstart',e=>{
+ if(e.touches.length!==1)return;
+ const el=e.target.closest('button,select,.searchwrap');if(!el||el.parentNode!==bar)return;
+ const t=e.touches[0];
+ bTouch={el,id:t.identifier,x:t.clientX,y:t.clientY,lx:t.clientX,moved:false,wait:350,timer:setTimeout(()=>{
+  if(!bTouch)return;bTouch.armed=true;bar.classList.add('sorting');bTouch.el.classList.add('sorting');
+ },450)};
+},{passive:true});
+bar.addEventListener('touchmove',e=>{
+ const s=bTouch,t=s&&[...e.touches].find(x=>x.identifier===s.id);if(!t)return;
+ if(!s.armed){if(Math.abs(t.clientX-s.x)>8||Math.abs(t.clientY-s.y)>8){clearTimeout(s.timer);bTouch=null}return}
+ e.preventDefault();s.lx=t.clientX;if(!s.moved)sortLive(s);
+ sortAt(t.clientX,s.el);
+},{passive:false});
+const touchEnd=e=>{
+ const s=bTouch;if(!s||![...e.changedTouches].some(t=>t.identifier===s.id))return;
+ clearTimeout(s.timer);bTouch=null;
+ if(!s.armed)return;
+ if(!s.moved){bar.classList.remove('sorting');s.el.classList.remove('sorting');return}
+ sortDone(s);
+};
+bar.addEventListener('touchend',touchEnd);bar.addEventListener('touchcancel',touchEnd);
+bar.addEventListener('contextmenu',e=>{if(bTouch&&bTouch.armed)e.preventDefault()});
 /* 底部提示栏桌面端左键按住拖动横向滚动 */
 const hint=document.querySelector('.hint');
 let hintDrag=null;
