@@ -95,22 +95,6 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .t a{color:var(--acc)}
 .t img{display:block;max-width:220px;max-height:160px;border-radius:4px;margin:2px 0;pointer-events:none}
 .t video{display:block;max-width:260px;max-height:180px;border-radius:4px;margin:2px 0;background:#000}
-/* 完整 Markdown 的块级元素：限宽换行，避免撑破节点 */
-.node.md{white-space:normal;max-width:min(360px,60vw)}
-.node.md .t{display:block;width:100%;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
-.node.md .t :is(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,table){margin:0 0 .4em}
-.node.md .t :is(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,table):last-child{margin-bottom:0}
-.node.md .t :is(h1,h2,h3){font-size:1.15em}
-.node.md .t :is(ul,ol){padding-left:1.4em}
-.node.md .t pre{background:color-mix(in srgb,var(--fg) 8%,transparent);padding:6px 8px;border-radius:4px;overflow:auto}
-.node.md .t pre code{background:none;padding:0}
-.node.md .t blockquote{padding-left:8px;border-left:2px solid var(--bd);color:var(--mut)}
-.node.md .t table{border-collapse:collapse;font-size:.92em}
-.node.md .t :is(td,th){border:1px solid var(--bd);padding:2px 6px;text-align:left}
-.node.md .t hr{border:0;border-top:1px solid var(--bd)}
-/* 编辑时显示 Markdown 源码，恢复不换行、不限宽 */
-.node.md.ed{max-width:none}
-.node.md.ed .t{white-space:pre;max-width:none}
 /* 脑图样式：配色由 JS 切换 COL，这里只覆盖节点外观 */
 body[data-style=blue] .node{border:0;background:color-mix(in srgb,var(--c) 14%,var(--pn));box-shadow:0 2px 7px rgba(0,0,0,.12);border-radius:9px;padding:5px 11px}
 body[data-style=blue] .node.sel{background:color-mix(in srgb,var(--c) 26%,var(--pn));outline:2px solid var(--c);box-shadow:0 3px 10px rgba(0,0,0,.18)}
@@ -295,7 +279,6 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 </div></div>
 <input type="file" id="imgFile" accept="image/*" hidden>
 <div class="hint"><kbd>⌘/Ctrl+F</kbd> 搜索节点　<kbd>双击</kbd>/<kbd>F2</kbd> 编辑　<kbd>Tab</kbd> 子节点　<kbd>Enter</kbd> 同级　<kbd>Shift+Enter</kbd>/编辑时点 ↵ 节点内换行　<kbd>Del</kbd> 删除　<kbd>空格</kbd> 折叠　<kbd>方向键</kbd> 移动选择　<kbd>Alt+方向键</kbd> 调整顺序　<kbd>⌘/Ctrl+点击</kbd> 多选　<kbd>Shift+点击</kbd> 连选同级　<kbd>⌘/Ctrl+C/X/V</kbd> 复制/剪切/粘贴节点　点「关联」选单向/双向后依次点父节点和子节点可让多个父节点连到同一个子节点，双击关联线可加文字　多选父节点后点「汇总」再点目标节点＝实线汇总连线　点关联虚线可删除该关联　点顶部「多选」进入多选模式　拖动节点到另一节点上＝移动（多选后一起拖）　选中节点粘贴图片（限 1MB）　滚轮缩放　空白处拖动平移　直接粘贴 Markdown 可导入　顶部可新建/切换导图，右键节点可隐藏/恢复其父连线，保存为本地 JSON 文件后可再打开</div>
-<script src="https://cdn.jsdelivr.net/npm/marked@15/marked.min.js"></script>
 <script>
 /* 脑图样式预设：每套独立配色，节点外观差异由 body[data-style] 的 CSS 负责 */
 const STYLES={
@@ -442,24 +425,10 @@ function find(id,n=root,p=null,loose=false){
 const isDesc=(a,b)=>!!find(b,a);
 
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-/* marked 负责完整 GFM；CDN 不可用（离线）时退回原来的轻量渲染 */
-function rich(s){
- if(!window.marked||!marked.parse)return richLite(s);
- let h=marked.parse(esc(s.replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ')),{gfm:true,breaks:true});
- /* 视频直链仍按原来的 <video> 渲染 */
- h=h.replace(/<img src="([^"]+)" alt="([^"]*)"\/?>/g,(m,u,a)=>/\.(mp4|webm|mov|ogg|m4v)(\?|#|$)/i.test(u)?`<video src="${u}" controls playsinline preload="metadata" draggable="false"></video>`:m);
- /* 延续原来的 URL 白名单，挡掉 javascript: 之类的链接 */
- h=h.replace(/(href|src)="([^"]*)"/g,(m,k,u)=>/^(https?:|data:image\/|#)/i.test(u)?m:`${k}="#"`);
- h=h.replace(/<a /g,'<a target="_blank" rel="noopener" ');
- /* 单段文字去掉 <p> 外壳，保持节点原本的行内布局 */
- if((h.match(/<p>/g)||[]).length===1&&/^<p>[\s\S]*<\/p>\n?$/.test(h))h=h.replace(/^<p>/,'').replace(/<\/p>\n?$/,'');
- return h}
-function richLite(s){let h=esc(s);
+function rich(s){let h=esc(s);
  h=h.replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ');
  h=h.replace(/!\[([^\]]*)\]\((https?:[^)\s]+|data:image\/[^)\s]+)\)/g,(m,a,u)=>/\.(mp4|webm|mov|ogg|m4v)(\?|#|$)/i.test(u)?`<video src="${u}" controls playsinline preload="metadata" draggable="false"></video>`:`<img src="${u}" alt="${a}">`);
- return h.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>')}
-/* 块级 Markdown 才切到换行布局，普通节点保持原来的行内自适应宽度 */
-const hasBlockMd=s=>/^#{1,6}\s|^>\s|^\s*(?:[-*+]|\d+\.)\s|^```|^~~~|^\s*\|.*\|/m.test(s);
+ return h.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>');}
 
 /* ---------- render & layout ---------- */
 /* 左右双向布局下根节点两侧分别折叠：lf=左侧折叠，rf=右侧折叠 */
@@ -494,7 +463,7 @@ function render(pin){
  const hiddenCnt=soloLen?(meta.get(top.id)?.d||0):0;
  (function w(n,d,col){
   const st=meta.get(n.id)||{d,col},sd=st.d,scl=st.col;
-  const el=document.createElement('div');el.className='node d'+Math.min(sd,3)+(sels.has(n.id)?' sel':'')+(linkFrom===n.id?' lsrc':'')+(n.bold?' bd':'')+(n.italic?' it':'')+(n.under?' ul':'')+(n.strike?' st':'')+((window.marked&&hasBlockMd(n.text))?' md':'');el.dataset.id=n.id;
+  const el=document.createElement('div');el.className='node d'+Math.min(sd,3)+(sels.has(n.id)?' sel':'')+(linkFrom===n.id?' lsrc':'')+(n.bold?' bd':'')+(n.italic?' it':'')+(n.under?' ul':'')+(n.strike?' st':'');el.dataset.id=n.id;
   el.style.setProperty('--c',scl);if(n.tc)el.style.color=n.tc;el.draggable=mode!=='free'&&sd>0;
   const fs=sd===0?14:sd===1?12:sd===2?11:10;
   if(mode==='dots'&&!n.w&&!n.h){
@@ -1444,18 +1413,11 @@ function openDraw(){
  };
  drawSt={d};
 }
-/* 编辑框内容回纯文本：<br>/块级元素换行，其余空白原样保留（Markdown 源码依赖缩进） */
-function domText(t){let s='';
- (function w(n){
-  if(n.nodeType===3){s+=n.nodeValue;return}
-  if(n.nodeType!==1)return;
-  if(n.tagName==='BR'){s+='\n';return}
-  const block=/^(DIV|P|LI|H[1-6]|PRE|BLOCKQUOTE|TR)$/.test(n.tagName);
-  if(block&&s&&!s.endsWith('\n'))s+='\n';
-  [...n.childNodes].forEach(w);
-  if(block&&!s.endsWith('\n'))s+='\n';
- })(t);
- return s.replace(/\u200b/g,'').replace(/\n{3,}/g,'\n\n').trimEnd()}
+/* 编辑框内容转纯文本：<br> 变换行，逐行折叠多余空格 */
+function domText(t){const c=t.cloneNode(true);
+ c.querySelectorAll('div,p').forEach(d=>{d.before(document.createTextNode('\n'));d.replaceWith(...d.childNodes)});
+ c.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+ return c.textContent.replace(/\u200b/g,'').split('\n').map(s=>s.replace(/\s+/g,' ').trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim()}
 
 /* ---------- inline editing ---------- */
 function edit(id,isNew){
@@ -1475,8 +1437,7 @@ function edit(id,isNew){
   else if(e.key==='Tab'){e.preventDefault();finish(true,'child')}};
  t.oninput=()=>layout();t.onblur=()=>finish(true);
  t.onpaste=e=>{const f=pickImg(e.clipboardData);e.preventDefault();
-  /* Markdown 源码依赖换行和缩进，粘贴时原样保留 */
-  if(!f)return document.execCommand('insertText',false,e.clipboardData.getData('text'));
+  if(!f)return document.execCommand('insertText',false,e.clipboardData.getData('text').replace(/\s*\n\s*/g,' '));
   const st=editing;imgSrc(f).then(src=>{if(!src||editing!==st)return;
    imgs.push(src);document.execCommand('insertText',false,`![图片](本地图片${imgs.length-1})`);layout()})};
  layout();if((navigator.maxTouchPoints||0)>0)centerSoon(id);}
