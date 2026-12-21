@@ -92,6 +92,9 @@ body{position:fixed;left:0;top:0;width:100%;height:100%;background:var(--bg);col
 .rz{display:none;position:absolute;right:-3px;bottom:-3px;width:7px;height:7px;border-radius:3px;background:var(--pn);border:1.5px solid var(--c);cursor:nwse-resize;touch-action:none;z-index:3}
 .node.sel:not(.ed) .rz{display:block}
 .t code{background:color-mix(in srgb,var(--fg) 12%,transparent);padding:0 4px;border-radius:3px;font-size:.92em}
+.t table{border-collapse:collapse;margin:2px 0;font-size:.9em;white-space:normal}
+.t th,.t td{border:1px solid var(--bd);padding:2px 6px}
+.t th{background:color-mix(in srgb,var(--fg) 7%,transparent);font-weight:700}
 .t a{color:var(--acc)}
 .t img{display:block;max-width:220px;max-height:160px;border-radius:4px;margin:2px 0;pointer-events:none}
 .t video{display:block;max-width:260px;max-height:180px;border-radius:4px;margin:2px 0;background:#000}
@@ -225,7 +228,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
 .draw-bar button.on{outline:2px solid var(--acc);outline-offset:2px}
 .draw-cv{display:block;width:100%;height:auto;touch-action:none;border:1px solid var(--bd);border-radius:6px;background:#fff;cursor:crosshair}
 .dlg-box label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
-.dlg-box input:not([type=checkbox]){font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
+.dlg-box input:not([type=checkbox]),.dlg-box textarea{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
 .dlg-box label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--fg)}
 .dlg-act{display:flex;justify-content:flex-end;gap:8px}
 .ai-cards{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;flex:none;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0 6px}
@@ -265,7 +268,7 @@ kbd{font-family:inherit;border:1px solid var(--bd);border-radius:4px;padding:0 4
   <button id="bUndo">撤销</button><button id="bRedo">重做</button>
   <button id="bCopyN" title="复制选中节点（含子节点）">复制</button><button id="bPaste" title="粘贴为当前节点的子节点">粘贴</button><button id="bCopy">复制 Markdown</button>
   <button id="bAiCfg" title="设置 AI 接口地址、密钥和模型（仅保存在本机）">AI 设置</button><button id="bAi" title="用 AI 优化选中的节点或及其子节点">AI 优化</button>
-  <button id="bOpen">打开</button><button id="bSave">保存</button><input type="file" id="file" accept=".json,application/json" hidden>
+  <button id="bOpen" title="粘贴 Markdown 文本导入新导图，或打开本地 JSON 文件">导入</button><button id="bSave">保存</button><input type="file" id="file" accept=".json,application/json" hidden>
   <span id="msg"></span>
 </div>
 <div id="cv"><div id="stage"><svg id="lk" width="1" height="1"></svg><div id="nd"></div></div><div id="nodeBar" class="node-bar" hidden>
@@ -425,10 +428,25 @@ function find(id,n=root,p=null,loose=false){
 const isDesc=(a,b)=>!!find(b,a);
 
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function rich(s){let h=esc(s);
- h=h.replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ');
- h=h.replace(/!\[([^\]]*)\]\((https?:[^)\s]+|data:image\/[^)\s]+)\)/g,(m,a,u)=>/\.(mp4|webm|mov|ogg|m4v)(\?|#|$)/i.test(u)?`<video src="${u}" controls playsinline preload="metadata" draggable="false"></video>`:`<img src="${u}" alt="${a}">`);
- return h.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>');}
+function rich(s){
+ const inline=t=>t.replace(/^\[( |x)\] /i,(m,a)=>a===' '?'☐ ':'☑ ')
+  .replace(/!\[([^\]]*)\]\((https?:[^)\s]+|data:image\/[^)\s]+)\)/g,(m,a,u)=>/\.(mp4|webm|mov|ogg|m4v)(\?|#|$)/i.test(u)?`<video src="${u}" controls playsinline preload="metadata" draggable="false"></video>`:`<img src="${u}" alt="${a}">`)
+  .replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/\*([^*]+)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+ /* ponytail: 只认带 --- 分隔行的 GFM 表格，不做完整 CommonMark 解析 */
+ const cells=l=>l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());
+ const isSep=l=>!!l&&l.includes('|')&&cells(l).every(c=>/^:?-+:?$/.test(c));
+ const lines=esc(s).split('\n');let h='';
+ for(let i=0;i<lines.length;i++){
+  if(lines[i].includes('|')&&isSep(lines[i+1])){
+   const head=cells(lines[i]),al=cells(lines[i+1]).map(c=>c.startsWith(':')&&c.endsWith(':')?'center':c.endsWith(':')?'right':c.startsWith(':')?'left':'');
+   const row=(tag,r)=>'<tr>'+head.map((_,k)=>`<${tag} style="text-align:${al[k]||'left'}">${inline(r[k]||'')}</${tag}>`).join('')+'</tr>';
+   let j=i+2,rows=[];while(j<lines.length&&lines[j].trim()&&lines[j].includes('|'))rows.push(cells(lines[j++]));
+   h+='<table><thead>'+row('th',head)+'</thead>'+(rows.length?'<tbody>'+rows.map(r=>row('td',r)).join('')+'</tbody>':'')+'</table>';
+   i=j-1;continue;
+  }
+  if(i)h+='<br>';h+=inline(lines[i]);
+ }
+ return h}
 
 /* ---------- render & layout ---------- */
 /* 左右双向布局下根节点两侧分别折叠：lf=左侧折叠，rf=右侧折叠 */
@@ -1132,6 +1150,20 @@ function openSaveMenu(){
  let left=r.left+(r.width-mr.width)/2;left=Math.min(left,innerWidth-mr.width-8);if(left<8)left=8;
  let top=r.bottom+6;if(top+mr.height>innerHeight-8)top=Math.max(8,r.top-mr.height-6);
  m.style.left=left+'px';m.style.top=top+'px';saveMenu=m}
+function importMarkdown(){
+ const d=document.createElement('div');d.className='dlg';
+ d.innerHTML=`<div class="dlg-box"><h3>导入 Markdown</h3><p>把 Markdown 文本粘贴到下方，创建一张新导图。用 # 标题、- 列表的缩进表示层级，表格会显示在所属节点里。</p><textarea id="impMd" rows="10" placeholder="# 根节点&#10;## 子节点&#10;- 孙节点"></textarea><div class="dlg-act"><button data-a="file">JSON 文件</button><button data-a="cancel">取消</button><button data-a="ok">导入</button></div></div>`;
+ document.body.appendChild(d);
+ const ta=d.querySelector('#impMd'),ok=d.querySelector('[data-a="ok"]');ta.focus();
+ ta.oninput=()=>ok.classList.toggle('acc',!!ta.value.trim());
+ d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='cancel'){d.remove();return}
+  if(a==='file'){d.remove();$('file').click();return}
+  const n=fromMd(ta.value);if(!n){msg('Markdown 内容为空或格式无效');return}
+  d.remove();save();const m=mkMap(n.text||'导入导图');m.root=n;m.mode=mode;m.style=styleName;
+  maps.push(m);cur=maps.length-1;root=n;fixUid();sel=root.id;selLink=-1;hist=[];fut=[];done();refreshMaps();fit();msg('已导入 Markdown 导图');
+ };
+}
 function openFile(f){const r=new FileReader();r.onload=()=>{try{
  const d=JSON.parse(r.result);const list=Array.isArray(d)?d:([d]);
  const ok=list.map(m=>m&&m.root&&Array.isArray(m.root.children)?{mid:m.mid||gid(),name:m.name||'导入导图',root:m.root,mode:m.mode,style:m.style}
@@ -1460,15 +1492,27 @@ function toMd(){let s='';(function w(n,d){
  if(looseNodes().length)s+='\n<!-- 独立节点: '+encodeURIComponent(JSON.stringify(looseNodes().map(cleanNode)))+' -->\n';
  return s.trim()+'\n'}
 function fromMd(txt){
- const v=mk('');const st=[{k:-1000,n:v}];let loose=null;
- txt.split('\n').forEach(l=>{
-  const lm=l.match(/^<!--\s*独立节点:\s*(.*?)\s*-->$/);if(lm){try{loose=JSON.parse(decodeURIComponent(lm[1]))}catch(e){}return}
+ const v=mk('');const st=[{k:-1000,n:v}];let loose=null,last=null;
+ const lines=txt.split('\n');
+ const cells=l=>l.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());
+ const isSep=l=>!!l&&l.includes('|')&&cells(l).every(c=>/^:?-+:?$/.test(c));
+ for(let i=0;i<lines.length;i++){
+  const l=lines[i];
+  const lm=l.match(/^<!--\s*独立节点:\s*(.*?)\s*-->$/);if(lm){try{loose=JSON.parse(decodeURIComponent(lm[1]))}catch(e){}continue}
+  /* 表格块整块挂到上一个节点；没有上一个节点就新建一个，交给 rich() 渲染 */
+  if(l.includes('|')&&isSep(lines[i+1])){
+   const tbl=[];while(i<lines.length&&lines[i].trim()&&lines[i].includes('|'))tbl.push(lines[i++]);
+   i--;
+   if(!last){last=mk('表格');v.children.push(last);st.push({k:-99,n:last})}
+   last.text+='\n'+tbl.join('\n');continue;
+  }
   let m,k,t;
   if(m=l.match(/^(#{1,6})\s+(.*)$/)){k=m[1].length-100;t=m[2]}
   else if(m=l.match(/^(\s*)[-*+]\s+(.*)$/)){k=m[1].replace(/\t/g,'  ').length;t=m[2]}
-  else return;
-  t=t.trim();if(!t)return;const n=mk(t);
-  while(st[st.length-1].k>=k)st.pop();st[st.length-1].n.children.push(n);st.push({k,n})});
+  else continue;
+  t=t.trim();if(!t)continue;const n=mk(t);
+  while(st[st.length-1].k>=k)st.pop();st[st.length-1].n.children.push(n);st.push({k,n});last=n;
+ }
  if(!v.children.length&&!loose)return null;
  const r=v.children.length===1?v.children[0]:(v.text='根节点',v);
  if(Array.isArray(loose)&&loose.length){const build=x=>{const n=mk(x.text||'');n.fold=!!x.fold;n.children=(x.children||[]).map(build);clipKeys.forEach(k=>{if(x[k]!=null)n[k]=x[k]});return n};r.loose=loose.map(build)}
@@ -1939,7 +1983,7 @@ document.addEventListener('paste',e=>{if(editing)return;
  if(f){e.preventDefault();const id=sel;imgSrc(f).then(src=>{if(!src)return;const r=find(id);if(!r)return;
   push();r.n.text=(r.n.text?r.n.text+' ':'')+`![图片](${src})`;done();msg('已插入图片')});return}
  const t=e.clipboardData.getData('text');
- if(!/^\s*(#|[-*+]\s)/m.test(t))return;const n=fromMd(t);if(!n)return;e.preventDefault();push();root=n;fixUid();sel=root.id;done();fit();msg('已导入 Markdown')});
+ if(!/^\s*(#|[-*+]\s|\|)/m.test(t))return;const n=fromMd(t);if(!n)return;e.preventDefault();push();root=n;fixUid();sel=root.id;done();fit();msg('已导入 Markdown')});
 
 $('bFit').onclick=()=>setFit(!autoFit);
 $('bShowHidden').onclick=()=>{push();(function f(n){n.children.forEach(c=>{delete c.hide;f(c)})})(root);looseNodes().forEach(n=>{delete n.hide;f(n)});done();msg('已显示全部隐藏节点')};
@@ -2120,7 +2164,7 @@ $('bPrev').onclick=()=>{if(hits.length){hitIdx=(hitIdx+hits.length-1)%hits.lengt
 $('bNext').onclick=()=>{if(hits.length){hitIdx=(hitIdx+1)%hits.length;focusHit()}};
 $('bClearSearch').onclick=()=>{const s=$('search');s.value='';doSearch('');restorePre();s.focus()};
 $('maps').onchange=e=>switchMap(e.target.value);$('bNew').onclick=newMap;$('bDelMap').onclick=delMap;
-$('bSave').onclick=openSaveMenu;$('bOpen').onclick=()=>$('file').click();
+$('bSave').onclick=openSaveMenu;$('bOpen').onclick=importMarkdown;
 $('nbImg').onclick=()=>$('imgFile').click();
 $('imgFile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
