@@ -113,11 +113,17 @@ const today=()=>new Date().toDateString();
 const mark=()=>{if(!S.days.includes(today()))S.days.push(today())};
 function streak(){let n=0,d=Date.now();if(!S.days.includes(today()))d-=DAY;while(S.days.includes(new Date(d).toDateString())){n++;d-=DAY}return n}
 function month(){const y=view.getFullYear(),m=view.getMonth(),off=(new Date(y,m,1).getDay()+6)%7,total=new Date(y,m+1,0).getDate(),a=Array(off).fill(null);for(let d=1;d<=total;d++)a.push(new Date(y,m,d));while(a.length%7)a.push(null);return{y,m,a}}
+let voices=[],sayT=0;
+const loadVoices=()=>{try{const v=speechSynthesis.getVoices();if(v.length)voices=v}catch(e){}};
+if(window.speechSynthesis){loadVoices();speechSynthesis.addEventListener?.("voiceschanged",loadVoices)}
 function say(t,l=S.lang,end,rate){
  if(!window.speechSynthesis){note="此浏览器不支持朗读";return}
- const u=new SpeechSynthesisUtterance(t);u.lang=L[l][0];u.rate=rate||S.rate;
- const v=speechSynthesis.getVoices().find(v=>v.lang.slice(0,2)==u.lang.slice(0,2));if(v)u.voice=v;
- if(end)u.onend=u.onerror=end;speechSynthesis.cancel();speechSynthesis.speak(u)}
+ if(!voices.length)loadVoices();
+ const my=++sayT,u=new SpeechSynthesisUtterance(t);u.lang=L[l][0];u.rate=rate||S.rate;
+ const v=voices.find(v=>v.lang==u.lang)||voices.find(v=>v.lang.slice(0,2)==u.lang.slice(0,2));if(v)u.voice=v;
+ if(end)u.onend=u.onerror=end;
+ const busy=speechSynthesis.speaking||speechSynthesis.pending,go=()=>{if(my==sayT)speechSynthesis.speak(u)};
+ if(busy){speechSynthesis.cancel();setTimeout(go,80)}else go()}
 function queue(){
  if(S.day!=today()){S.day=today();S.fresh={};S.extra=0}
  const p=pool(),due=p.filter(x=>card(x.id)&&card(x.id).due<=Date.now());
@@ -149,7 +155,7 @@ function render(){
  else{const mo=month();h+=`<div class="grid"><section class="panel"><div class="h"><b>打卡进度</b></div><p class="stat">连续 <b>${streak()}</b> 天 · 累计 <b>${S.days.length}</b> 天</p><div class="progs">${L.map((x,n)=>{const k=Object.keys(S.cards).filter(k=>k.startsWith(n+"-")).length,all=pool(n).length;return`<div class="prog"><span>${x[1]}</span><progress max="${all}" value="${k}"></progress><small>${k}/${all}</small></div>`}).join("")}</div></section><section class="panel cal-panel"><div class="h"><b>${mo.y}年${mo.m+1}月</b><span>${btn("calPrev","‹","","","ghost")}${btn("calNext","›","","","ghost")}</span></div><div class="cal"><div class="wd">${"一二三四五六日".split("").map(w=>`<small>${w}</small>`).join("")}</div><div class="cdays">${mo.a.map(d=>d?`<i class="${S.days.includes(d.toDateString())?"d":""} ${today()==d.toDateString()?"t":""}" title="${d.getMonth()+1}月${d.getDate()}日">${d.getDate()}</i>`:'<i class="pad"></i>').join("")}</div></div></section><section class="panel"><div class="h"><b>每天新词数</b></div><div class="chips">${[3,5,10,20].map(n=>btn("daily",n,n,S.daily==n)).join("")}</div><hr><div class="h"><b>外观</b></div><div class="chips">${[["","跟随系统"],["light","浅色"],["dark","深色"]].map(t=>btn("theme",t[1],t[0],S.theme==t[0])).join("")}</div><hr><div class="h"><b>朗读语速</b></div><div class="chips">${[[.6,"慢"],[.85,"适中"],[1.1,"快"]].map(r=>btn("rate",r[1],r[0],S.rate==r[0])).join("")}</div></section><section class="panel"><div class="h"><b>备份与恢复</b></div><p class="sub">复制下面的文字保存；换设备时粘贴回来再点恢复。</p><textarea id="bk" rows="3">${esc(JSON.stringify(S))}</textarea><div class="row">${btn("copy","复制备份","","","ghost")}${btn("restore",armed?"再点一次，覆盖当前进度":"恢复","","",armed?"primary":"")}</div><div class="h"><b>建议顺序</b></div><p class="sub">西 → 葡 → 意 → 法 → 德；日 → 韩可并行；之后俄、阿拉伯、印地。一次只开一两种。</p></section></div>`}
  $("#app").innerHTML=h+`<p class="status" role="status">${note}</p>`;note="";
  $("nav").innerHTML=`<div class="brand"><b>十键</b><span>多语言练习</span></div>`+NAV.map(([t,p])=>btn("tab",`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg><span>${t}</span>`,t,t==tab)).join("")}
-function stop(){playing=false;window.speechSynthesis&&speechSynthesis.cancel()}
+function stop(){playing=false;sayT++;window.speechSynthesis&&speechSynthesis.cancel()}
 function play(a,i){if(!playing)return;if(i>=a.length){playing=false;return render()}say(a[i].t,S.lang,()=>setTimeout(()=>play(a,i+1),700))}
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const{a,v}=b.dataset,id=v[0]=="m"?v:+v;
