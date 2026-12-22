@@ -72,6 +72,11 @@
     <link rel="stylesheet" href="theme/col-teal.css">
     <link rel="stylesheet" href="theme/col-rose.css">
     <link rel="stylesheet" href="theme/col-mono.css">
+    <link rel="stylesheet" href="theme/col-editorial.css">
+    <link rel="stylesheet" href="theme/col-terminal.css">
+    <link rel="stylesheet" href="theme/col-swiss.css">
+    <link rel="stylesheet" href="theme/col-blueprint.css">
+    <link rel="stylesheet" href="theme/col-origami.css">
     <!-- Tesseract.js：图片/PDF 转图片后的文字识别 (OCR) -->
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <!-- PDF.js：把 PDF 逐页渲染成图片 -->
@@ -188,6 +193,11 @@
                         <div data-theme="col-teal" onclick="selectTheme('col-teal')">双栏·青碧</div>
                         <div data-theme="col-rose" onclick="selectTheme('col-rose')">双栏·玫瑰</div>
                         <div data-theme="col-mono" onclick="selectTheme('col-mono')">双栏·黑白</div>
+                        <div data-theme="col-editorial" onclick="selectTheme('col-editorial')">双栏·杂志社论</div>
+                        <div data-theme="col-terminal" onclick="selectTheme('col-terminal')">双栏·终端极客</div>
+                        <div data-theme="col-swiss" onclick="selectTheme('col-swiss')">双栏·瑞士海报</div>
+                        <div data-theme="col-blueprint" onclick="selectTheme('col-blueprint')">双栏·工程蓝图</div>
+                        <div data-theme="col-origami" onclick="selectTheme('col-origami')">双栏·折纸几何</div>
                     </div>
                 </div>
             </div>
@@ -345,7 +355,7 @@
 
         const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
         const SIDE_SEC = /教育|技能|技术|清单|联系|语言|证书|获奖|荣誉|兴趣|基本信息|个人信息|profile|skill|tech|education|contact|language|certificate|award|interest/i;
-        function customMarkdownParser(text) {
+        function customMarkdownParser(text, twoColumn) {
             let html = text;
             html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
             let contactsHtml = '';
@@ -398,7 +408,17 @@
                 return '<p>' + line + '</p>';
             }).join('\n');
 
-            return '<section class="r-sec r-sec-head">' + html + '</section>';
+            const full = '<section class="r-sec r-sec-head">' + html + '</section>';
+            if (!twoColumn) return full;
+            // 双栏主题：左右栏各自包进独立容器，用 Flex 分栏，彻底避免 float + clear 互相顶开
+            const sections = full.match(/<section[\s\S]*?<\/section>/g) || [];
+            const side = [], main = [];
+            sections.forEach(function(s) {
+                const cls = (s.match(/^<section class="([^"]+)"/) || [,''])[1];
+                (/\br-(side|sec-head)\b/.test(cls) ? side : main).push(s);
+            });
+            return '<div class="r-columns"><div class="r-col-side">' + side.join('\n') +
+                '</div><div class="r-col-main">' + main.join('\n') + '</div></div>';
         }
 
         function resizePreview() {
@@ -428,7 +448,8 @@
         }
 
         function refreshView() {
-            targetEl.innerHTML = customMarkdownParser(inputEl.value);
+            const twoColumn = document.getElementById('resume-paper').className.includes('theme-col-');
+            targetEl.innerHTML = customMarkdownParser(inputEl.value, twoColumn);
             setTimeout(resizePreview, 10);
         }
 
@@ -668,8 +689,8 @@
                 d.classList.toggle('active', d.dataset.theme === id);
             });
             try { localStorage.setItem('cvai_theme', id); } catch (e) {}
-            // 主题会改变纸张实际高度，重新同步左侧编辑器高度，保证底部对齐
-            resizePreview();
+            // 主题切换可能改变章节分组与纸张高度，重新渲染并同步左侧编辑器高度
+            refreshView();
         }
         function toggleThemeMenu(e) {
             e.stopPropagation();
