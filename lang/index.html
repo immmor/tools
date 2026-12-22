@@ -38,7 +38,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .stat{font-size:13px;color:var(--mut);margin:0}.quiz .stat{margin-top:16px}
 .card{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:40px 24px;min-height:300px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;box-shadow:0 14px 36px -28px var(--c)}
 .card::before{content:attr(data-g);position:absolute;right:12px;bottom:-48px;font-size:190px;line-height:1;color:var(--c);opacity:.05;pointer-events:none}
-.eyebrow{font-size:12px;letter-spacing:.1em;color:var(--mut);margin:0 0 18px}.card>.sub{margin-top:16px}
+.eyebrow{font-size:12px;letter-spacing:.1em;color:var(--mut);margin:0 0 18px}.card>.sub{margin-top:16px}.card .row{margin:16px 0 0}
 .big{font-size:clamp(30px,7.5vw,46px);font-weight:650;line-height:1.35;letter-spacing:-.01em;max-width:18ch;text-wrap:balance;overflow-wrap:anywhere;margin:0}
 .rom{margin-top:10px;font-size:clamp(14px,3.4vw,17px);color:var(--mut);letter-spacing:.02em}
 .tr{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--line);width:min(100%,400px);font-size:15px}.tr small{display:block;margin-top:4px}
@@ -101,7 +101,7 @@ const L=[["es-ES","西班牙语","Ñ","#e4572e","西语"],["pt-BR","葡萄牙语
 const CAT={};W.forEach((r,i)=>{(CAT[r[12]]||(CAT[r[12]]=[])).push(i)});
 const NAV=[["学习",'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'],["词库",'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'],["测验",'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],["我的",'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']];
 const $=s=>document.querySelector(s),DAY=864e5,GAP=[0,1,3,7,16,35];
-let S={lang:0,cards:{},day:"",fresh:{},fav:[],mine:[],days:[],rate:.85,daily:5,notes:{},theme:"",best:0};
+let S={lang:0,cards:{},day:"",fresh:{},extra:0,fav:[],mine:[],days:[],rate:.85,daily:5,notes:{},theme:"",best:0};
 try{Object.assign(S,JSON.parse(localStorage.getItem("keys10"))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem("keys10",JSON.stringify(S))}catch(e){}};
 let tab="学习",shown=false,cat="全部",find="",open=null,mode="选择",Q=null,playing=false,armed=false,note="",T=null,timer,view=new Date();
@@ -119,9 +119,9 @@ function say(t,l=S.lang,end,rate){
  const v=speechSynthesis.getVoices().find(v=>v.lang.slice(0,2)==u.lang.slice(0,2));if(v)u.voice=v;
  if(end)u.onend=u.onerror=end;speechSynthesis.cancel();speechSynthesis.speak(u)}
 function queue(){
- if(S.day!=today()){S.day=today();S.fresh={}}
+ if(S.day!=today()){S.day=today();S.fresh={};S.extra=0}
  const p=pool(),due=p.filter(x=>card(x.id)&&card(x.id).due<=Date.now());
- return due.concat(p.filter(x=>!card(x.id)).slice(0,Math.max(0,S.daily-(S.fresh[S.lang]||0))))}
+ return due.concat(p.filter(x=>!card(x.id)).slice(0,Math.max(0,S.daily+(S.extra||0)-(S.fresh[S.lang]||0))))}
 function list(){return pool().filter(x=>(cat=="全部"||(cat=="收藏"?S.fav.includes(S.lang+"-"+x.id):cat=="我的"?typeof x.id=="string":cat=="难词"?card(x.id)&&card(x.id).box<2:CAT[cat].includes(x.id)))&&(x.zh+x.en+x.t+x.r).toLowerCase().includes(find.toLowerCase()))}
 const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 function ask(){const p=mix(pool()),x=p[0],seen=new Set([x.zh]),o=[x];for(const y of p)if(o.length<4&&!seen.has(y.zh)){seen.add(y.zh);o.push(y)}Q={x,o:mix(o),done:null};render();if(mode=="听力")say(x.t)}
@@ -135,8 +135,8 @@ function render(){
  document.documentElement.dataset.theme=S.theme;
  const l=S.lang,[,name,g,color]=L[l];document.documentElement.style.setProperty("--c",color);
  let h=`<div class="mhd"><b>十键</b><span>多语言练习</span></div><div class="langs">${L.map((x,n)=>btn("lang",`<b>${x[2]}</b>${n==l?x[1]:x[4]}`,n,n==l)).join("")}</div>`;
- if(tab=="学习"){const q=queue(),x=q[0],c=x&&card(x.id),recall=c&&c.box>=2;
-  h+=`<div class="split"><div><div class="meta"><span>连续打卡 <b>${streak()}</b> 天</span><span>今日待练 <b>${q.length}</b></span></div><div class="card" data-g="${g}">`+(!x?`<p class="eyebrow">${name}</p><div class="big">今天练完了</div><p class="sub">去测验巩固一下，或换一种语言。</p>`:(recall&&!shown?`<p class="eyebrow">用${name}怎么说？</p><div class="big">${esc(x.zh)}</div>`:`<p class="eyebrow">${name}</p>`+word(x)+(shown?`<div class="tr"><b>${esc(x.zh)}</b><small>${esc(x.en)}</small></div>`:"")))+`</div>`+(shown?`<div class="answer"><div class="panel"><label for="memo">记忆笔记</label><input id="memo" placeholder="联想、谐音、语法" value="${esc(S.notes[l+"-"+x.id]||"")}" data-k="${l}-${x.id}"></div><div class="audio">${btn("slow","慢速",x.id,"","accent")}${btn("say","朗读",x.id,"","accent")}</div><div class="acts">${btn("grade","忘了",0,"","g0")}${btn("grade","模糊",1,"","g1")}${btn("grade","记得",2,"","g2")}</div></div>`:`<div class="row center">${recall?"":btn("say","朗读",x.id,"","accent")}${btn("show","看答案","","","neutral")}</div>`)+`<p class="hint">空格 看答案 · 1 忘了 · 2 模糊 · 3 记得 · R 朗读</p></div><aside class="side panel"><div class="h"><b>接下来</b></div>${q.slice(1,9).map(y=>`<div class="nx" dir="auto">${esc(y.t)}</div>`).join("")||"<p class='sub'>队列已空</p>"}</aside></div>`}
+ if(tab=="学习"){const q=queue(),x=q[0],c=x&&card(x.id),recall=c&&c.box>=2,left=x?0:pool().filter(y=>!card(y.id)).length;
+  h+=`<div class="split"><div><div class="meta"><span>连续打卡 <b>${streak()}</b> 天</span><span>今日待练 <b>${q.length}</b></span></div><div class="card" data-g="${g}">`+(!x?`<p class="eyebrow">${name}</p><div class="big">今天练完了</div><p class="sub">${left?`今日新词额度已用完，还有 ${left} 个新词可以继续。`:"去测验巩固一下，或换一种语言。"}</p>${left?`<div class="row center">${btn("more","再学 5 个新词","","","neutral")}</div>`:""}`:(recall&&!shown?`<p class="eyebrow">用${name}怎么说？</p><div class="big">${esc(x.zh)}</div>`:`<p class="eyebrow">${name}</p>`+word(x)+(shown?`<div class="tr"><b>${esc(x.zh)}</b><small>${esc(x.en)}</small></div>`:"")))+`</div>`+(x?(shown?`<div class="answer"><div class="panel"><label for="memo">记忆笔记</label><input id="memo" placeholder="联想、谐音、语法" value="${esc(S.notes[l+"-"+x.id]||"")}" data-k="${l}-${x.id}"></div><div class="audio">${btn("slow","慢速",x.id,"","accent")}${btn("say","朗读",x.id,"","accent")}</div><div class="acts">${btn("grade","忘了",0,"","g0")}${btn("grade","模糊",1,"","g1")}${btn("grade","记得",2,"","g2")}</div></div>`:`<div class="row center">${recall?"":btn("say","朗读",x.id,"","accent")}${btn("show","看答案","","","neutral")}</div>`):"")+`<p class="hint">空格 看答案 · 1 忘了 · 2 模糊 · 3 记得 · R 朗读</p></div><aside class="side panel"><div class="h"><b>接下来</b></div>${q.slice(1,9).map(y=>`<div class="nx" dir="auto">${esc(y.t)}</div>`).join("")||"<p class='sub'>队列已空</p>"}</aside></div>`}
  else if(tab=="词库"){
   h+=`<div class="panel"><input id="find" type="search" placeholder="搜索中文、英文或${name}" value="${esc(find)}"><div class="chips">${["全部",...Object.keys(CAT),"收藏","难词","我的"].map(c=>btn("cat",c,c,c==cat)).join("")}</div><div class="h tail"><small>共 ${list().length} 条</small>${btn("play",playing?"停止连播":"连续播放本页","","","ghost")}</div></div><div id="items">${items()}</div><div class="panel"><div class="h"><b>添加${name}词句</b></div><input id="t" placeholder="${name}原文"><div class="two"><input id="zh" placeholder="中文意思"><input id="en" placeholder="英文（可不填）"></div><div class="row end">${btn("add","添加词句","","","primary")}</div></div><div class="panel"><div class="h"><b>批量导入</b><small>每行一条：原文，中文，英文（可不填）</small></div><textarea id="bulk" rows="4"></textarea><div class="row end">${btn("bulk","导入","","","primary")}</div></div>`}
  else if(tab=="测验"){
@@ -158,6 +158,7 @@ document.addEventListener("click",e=>{
  if(a=="slow")return say(make(id,S.lang).t,S.lang,null,.5);
  if(["tab","lang","mode"].includes(a))endTimed();
  if(a=="daily")S.daily=+v;
+ if(a=="more")S.extra=(S.extra||0)+5;
  if(a=="theme")S.theme=v;
  if(a=="calPrev"||a=="calNext")view=new Date(view.getFullYear(),view.getMonth()+(a=="calPrev"?-1:1),1);
  if(a=="bulk"){let n=0;$("#bulk").value.split("\n").forEach(line=>{const[t,zh,en=""]=line.split(/[,，\t]/).map(x=>x.trim());if(t&&zh){S.mine.push({id:"m"+Date.now()+"_"+n++,l:S.lang,t,zh,en})}});if(!n){$("[role=status]").textContent="没有可导入的行，请用逗号分隔原文和中文。";return}cat="我的";find="";note=`已导入 ${n} 条`}
