@@ -97,7 +97,7 @@ nav svg{width:21px;height:21px;flex:none}.brand{display:none}.side{display:none}
 </style></head><body><main id="app"></main><nav></nav>
 <script src="words.js"></script>
 <script>
-const L=[["es-ES","西班牙语","Ñ","#e4572e","西语"],["pt-BR","葡萄牙语","Ã","#1a9e5c","葡语"],["it-IT","意大利语","È","#0d9488","意语"],["fr-FR","法语","Ç","#4254e0","法语"],["de-DE","德语","ß","#6b7280","德语"],["ja-JP","日语","あ","#e11d55","日语"],["ko-KR","韩语","한","#7c3aed","韩语"],["ru-RU","俄语","Я","#0284c7","俄语"],["ar-SA","阿拉伯语","ع","#b7791f","阿语"],["hi-IN","印地语","अ","#c026d3","印地语"]];
+const L=[["es-ES","西班牙语","Ñ","#e4572e","西语"],["pt-BR","葡萄牙语","Ã","#1a9e5c","葡语"],["it-IT","意大利语","È","#0d9488","意语"],["fr-FR","法语","Ç","#4254e0","法语"],["de-DE","德语","ß","#6b7280","德语"],["ja-JP","日语","あ","#e11d55","日语"],["ko-KR","韩语","한","#7c3aed","韩语"],["ru-RU","俄语","Я","#0284c7","俄语"],["ar-SA","阿拉伯语","ع","#b7791f","阿语"],["hi-IN","印地语","अ","#c026d3","印地语"],["id-ID","印尼语","A","#4f46e5","印尼"],["vi-VN","越南语","Đ","#0ea5e9","越南"],["th-TH","泰语","ก","#be123c","泰语"],["tr-TR","土耳其语","Ş","#c2410c","土耳其"],["nl-NL","荷兰语","Ĳ","#d97706","荷兰"],["pl-PL","波兰语","Ł","#a21caf","波兰"],["sv-SE","瑞典语","Å","#0f766e","瑞典"],["el-GR","希腊语","Ω","#6d28d9","希腊"],["he-IL","希伯来语","א","#b45309","希伯来"],["uk-UA","乌克兰语","Ї","#65a30d","乌克兰"]];
 const CAT={};W.forEach((r,i)=>{(CAT[r[12]]||(CAT[r[12]]=[])).push(i)});
 const NAV=[["学习",'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'],["词库",'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'],["测验",'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],["我的",'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']];
 const $=s=>document.querySelector(s),DAY=864e5,GAP=[0,1,3,7,16,35];
@@ -106,23 +106,32 @@ try{Object.assign(S,JSON.parse(localStorage.getItem("keys10"))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem("keys10",JSON.stringify(S))}catch(e){}};
 let tab="学习",shown=false,cat="全部",find="",open=null,mode="选择",Q=null,playing=false,armed=false,note="",T=null,timer,view=new Date();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
-const make=(id,l)=>{if(typeof id=="string"){const m=S.mine.find(m=>m.id==id);return m&&{id,zh:m.zh,en:m.en,t:m.t,r:""}}const[t,r]=W[id][l+2].split("|");return{id,zh:W[id][0],en:W[id][1],t,r:r||""}};
+const make=(id,l)=>{if(typeof id=="string"){const m=S.mine.find(m=>m.id==id);return m&&{id,zh:m.zh,en:m.en,t:m.t,r:""}}const[t,r]=(l<10?W[id][l+2]:X[L[l][0]][id]).split("|");return{id,zh:W[id][0],en:W[id][1],t,r:r||""}};
 const pool=(l=S.lang)=>[...W.keys(),...S.mine.filter(m=>m.l==l).map(m=>m.id)].map(i=>make(i,l));
 const card=id=>S.cards[S.lang+"-"+id];
 const today=()=>new Date().toDateString();
 const mark=()=>{if(!S.days.includes(today()))S.days.push(today())};
 function streak(){let n=0,d=Date.now();if(!S.days.includes(today()))d-=DAY;while(S.days.includes(new Date(d).toDateString())){n++;d-=DAY}return n}
 function month(){const y=view.getFullYear(),m=view.getMonth(),off=(new Date(y,m,1).getDay()+6)%7,total=new Date(y,m+1,0).getDate(),a=Array(off).fill(null);for(let d=1;d<=total;d++)a.push(new Date(y,m,d));while(a.length%7)a.push(null);return{y,m,a}}
-let voices=[],sayT=0;
+let voices=[],sayT=0,cur=null,warmT=0;
 const loadVoices=()=>{try{const v=speechSynthesis.getVoices();if(v.length)voices=v}catch(e){}};
 if(window.speechSynthesis){loadVoices();speechSynthesis.addEventListener?.("voiceschanged",loadVoices)}
+const vFor=lang=>voices.find(v=>v.lang==lang)||voices.find(v=>v.lang.slice(0,2)==lang.slice(0,2));
+function warm(){
+ if(!window.speechSynthesis||Date.now()-warmT<2e4)return;
+ warmT=Date.now();
+ try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;u.lang=L[S.lang][0];const v=vFor(u.lang);if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}
+}
+setInterval(warm,3e4);
+document.addEventListener("pointerdown",warm,{passive:true});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)warm()});
 function say(t,l=S.lang,end,rate){
  if(!window.speechSynthesis){note="此浏览器不支持朗读";return}
  if(!voices.length)loadVoices();
- const my=++sayT,u=new SpeechSynthesisUtterance(t);u.lang=L[l][0];u.rate=rate||S.rate;
- const v=voices.find(v=>v.lang==u.lang)||voices.find(v=>v.lang.slice(0,2)==u.lang.slice(0,2));if(v)u.voice=v;
+ const my=++sayT,u=cur=new SpeechSynthesisUtterance(t);u.lang=L[l][0];u.rate=rate||S.rate;
+ const v=vFor(u.lang);if(v)u.voice=v;
  if(end)u.onend=u.onerror=end;
- const busy=speechSynthesis.speaking||speechSynthesis.pending,go=()=>{if(my==sayT)speechSynthesis.speak(u)};
+ const busy=speechSynthesis.speaking||speechSynthesis.pending,go=()=>{if(my==sayT){cur=u;speechSynthesis.speak(u)}};
  if(busy){speechSynthesis.cancel();setTimeout(go,80)}else go()}
 function queue(){
  if(S.day!=today()){S.day=today();S.fresh={};S.extra=0}
@@ -138,6 +147,7 @@ function items(){return list().map(x=>`<div class="item"><div data-a="open" data
 function endTimed(){clearInterval(timer);T=null}
 function match(){const p=mix(pool()).filter((x,i,a)=>a.findIndex(y=>y.zh==x.zh||y.t==x.t)==i).slice(0,5);Q={f:mix(p),z:mix(p),sel:null,gone:[]}}
 function render(){
+ const sl=$(".langs")?.scrollLeft||0;
  document.documentElement.dataset.theme=S.theme;
  const l=S.lang,[,name,g,color]=L[l];document.documentElement.style.setProperty("--c",color);
  let h=`<div class="mhd"><b>十键</b><span>多语言练习</span></div><div class="langs">${L.map((x,n)=>btn("lang",`<b>${x[2]}</b>${n==l?x[1]:x[4]}`,n,n==l)).join("")}</div>`;
@@ -154,6 +164,7 @@ function render(){
   else{const{x,o,done}=Q;h+=`<div class="card" data-g="${g}"><p class="eyebrow">${qe}</p>`+(mode=="选择"||mode=="限时"?word(x):mode=="听力"?btn("say","▶ 再听一遍",x.id,"","primary"):`<div class="big">${esc(x.zh)}</div>`)+`</div>`+(mode=="默写"?`<div class="stack"><input id="ans" dir="auto" placeholder="输入${name}或拉丁拼写" value="${esc(done??"")}">${btn("check","检查","","","primary")}</div>`:`<div class="opts">`+o.map(y=>`<button class="opt ${done!=null?(y.id==x.id?"ok":y.id==done?"no":""):""}" data-a="pick" data-v="${y.id}">${esc(y.zh)}</button>`).join("")+`</div>`)+(done!=null?`<div class="fb" dir="auto">${mode=="默写"?([x.t,x.r].some(s=>s&&norm(s)==norm(done))?"答对了。":"不对。")+" 参考答案：":""}<b>${esc(x.t)}</b> ${x.r?`<span class="rom" dir="auto">${esc(x.r)}</span>`:""}（${esc(x.zh)}）</div><div class="row center">${btn("next","下一题","","","primary")}</div>`:"")}h+=`</div>`}
  else{const mo=month();h+=`<div class="grid"><section class="panel"><div class="h"><b>打卡进度</b></div><p class="stat">连续 <b>${streak()}</b> 天 · 累计 <b>${S.days.length}</b> 天</p><div class="progs">${L.map((x,n)=>{const k=Object.keys(S.cards).filter(k=>k.startsWith(n+"-")).length,all=pool(n).length;return`<div class="prog"><span>${x[1]}</span><progress max="${all}" value="${k}"></progress><small>${k}/${all}</small></div>`}).join("")}</div></section><section class="panel cal-panel"><div class="h"><b>${mo.y}年${mo.m+1}月</b><span>${btn("calPrev","‹","","","ghost")}${btn("calNext","›","","","ghost")}</span></div><div class="cal"><div class="wd">${"一二三四五六日".split("").map(w=>`<small>${w}</small>`).join("")}</div><div class="cdays">${mo.a.map(d=>d?`<i class="${S.days.includes(d.toDateString())?"d":""} ${today()==d.toDateString()?"t":""}" title="${d.getMonth()+1}月${d.getDate()}日">${d.getDate()}</i>`:'<i class="pad"></i>').join("")}</div></div></section><section class="panel"><div class="h"><b>每天新词数</b></div><div class="chips">${[3,5,10,20].map(n=>btn("daily",n,n,S.daily==n)).join("")}</div><hr><div class="h"><b>外观</b></div><div class="chips">${[["","跟随系统"],["light","浅色"],["dark","深色"]].map(t=>btn("theme",t[1],t[0],S.theme==t[0])).join("")}</div><hr><div class="h"><b>朗读语速</b></div><div class="chips">${[[.6,"慢"],[.85,"适中"],[1.1,"快"]].map(r=>btn("rate",r[1],r[0],S.rate==r[0])).join("")}</div></section><section class="panel"><div class="h"><b>备份与恢复</b></div><p class="sub">复制下面的文字保存；换设备时粘贴回来再点恢复。</p><textarea id="bk" rows="3">${esc(JSON.stringify(S))}</textarea><div class="row">${btn("copy","复制备份","","","ghost")}${btn("restore",armed?"再点一次，覆盖当前进度":"恢复","","",armed?"primary":"")}</div><div class="h"><b>建议顺序</b></div><p class="sub">西 → 葡 → 意 → 法 → 德；日 → 韩可并行；之后俄、阿拉伯、印地。一次只开一两种。</p></section></div>`}
  $("#app").innerHTML=h+`<p class="status" role="status">${note}</p>`;note="";
+ $(".langs").scrollLeft=sl;
  $("nav").innerHTML=`<div class="brand"><b>十键</b><span>多语言练习</span></div>`+NAV.map(([t,p])=>btn("tab",`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg><span>${t}</span>`,t,t==tab)).join("")}
 function stop(){playing=false;sayT++;window.speechSynthesis&&speechSynthesis.cancel()}
 function play(a,i){if(!playing)return;if(i>=a.length){playing=false;return render()}say(a[i].t,S.lang,()=>setTimeout(()=>play(a,i+1),700))}
