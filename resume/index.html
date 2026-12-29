@@ -187,8 +187,22 @@
     <main>
         <section class="editor-section">
             <div class="editor-header">
-                <span>Markdown 编辑器</span>
-                <span onclick="openAI()" style="cursor:pointer;">AI 生成</span>
+                <span>Markdown</span>
+                <div class="editor-actions">
+                    <div class="export-wrap">
+                        <span id="resume-select-btn" class="resume-name" onclick="toggleResumeSelectMenu(event)" style="cursor:pointer;">我的简历</span>
+                        <div class="export-menu" id="resume-select-menu"></div>
+                    </div>
+                    <div class="export-wrap">
+                        <span id="resume-menu-btn" onclick="toggleResumeMenu(event)" style="cursor:pointer;">更多</span>
+                        <div class="export-menu" id="resume-menu">
+                            <div onclick="newResume()">新建简历</div>
+                            <div onclick="saveResume()">保存</div>
+                            <div onclick="deleteResume()">删除当前</div>
+                        </div>
+                    </div>
+                    <span onclick="openAI()" style="cursor:pointer;">AI</span>
+                </div>
             </div>
             <textarea id="md-input" placeholder="请输入简历的Markdown代码..."></textarea>
         </section>
@@ -511,9 +525,114 @@
         const inputEl = document.getElementById('md-input');
         const targetEl = document.getElementById('render-target');
         
-        inputEl.value = initTemplate;
-
         const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+        /* ===================== 简历存储（localStorage，多份简历切换） ===================== */
+        const RESUMES_KEY = 'cvai_resumes';
+        const CURRENT_KEY = 'cvai_resume_current';
+
+        function readResumes() {
+            try {
+                const arr = JSON.parse(localStorage.getItem(RESUMES_KEY) || 'null');
+                if (Array.isArray(arr) && arr.length) return arr;
+            } catch (e) {}
+            // 兼容上一版单份简历存储
+            let legacy = null;
+            try { legacy = localStorage.getItem('cvai_resume_md'); } catch (e) {}
+            return [{ id: 'r' + Date.now(), name: '我的简历', content: legacy != null ? legacy : initTemplate }];
+        }
+
+        let resumes = readResumes();
+        let currentId = null;
+        try { currentId = localStorage.getItem(CURRENT_KEY); } catch (e) {}
+        if (!resumes.some(r => r.id === currentId)) currentId = resumes[0].id;
+        const getCurrentResume = () => resumes.find(r => r.id === currentId) || resumes[0];
+
+        function persistResumes() {
+            try {
+                localStorage.setItem(RESUMES_KEY, JSON.stringify(resumes));
+                localStorage.setItem(CURRENT_KEY, currentId);
+            } catch (e) {
+                alert('保存失败：' + (e && e.message ? e.message : e));
+            }
+        }
+
+        function renderResumeSelect() {
+            document.getElementById('resume-select-btn').textContent = getCurrentResume().name;
+            document.getElementById('resume-select-menu').innerHTML = resumes.map(r =>
+                '<div class="' + (r.id === currentId ? 'active' : '') + '" onclick="switchResume(\'' + esc(r.id) + '\')">' + esc(r.name) + '</div>'
+            ).join('');
+        }
+
+        function toggleResumeSelectMenu(e) {
+            e.stopPropagation();
+            document.getElementById('resume-menu').classList.remove('open');
+            document.getElementById('resume-select-menu').classList.toggle('open');
+        }
+
+        function toggleResumeMenu(e) {
+            e.stopPropagation();
+            document.getElementById('resume-select-menu').classList.remove('open');
+            document.getElementById('resume-menu').classList.toggle('open');
+        }
+
+        let saveFeedbackTimer = null;
+        function saveResume(silent) {
+            const cur = getCurrentResume();
+            if (cur) cur.content = inputEl.value;
+            persistResumes();
+            document.getElementById('resume-menu').classList.remove('open');
+            if (silent) return;
+            const btn = document.getElementById('resume-menu-btn');
+            btn.textContent = '已保存';
+            clearTimeout(saveFeedbackTimer);
+            saveFeedbackTimer = setTimeout(() => { btn.textContent = '更多'; }, 1500);
+        }
+
+        function switchResume(id) {
+            document.getElementById('resume-select-menu').classList.remove('open');
+            if (id === currentId) return;
+            const old = getCurrentResume();
+            if (old) old.content = inputEl.value;
+            currentId = id;
+            inputEl.value = getCurrentResume().content;
+            persistResumes();
+            renderResumeSelect();
+            refreshView();
+        }
+
+        function newResume() {
+            document.getElementById('resume-menu').classList.remove('open');
+            const name = prompt('请输入新简历名称', '未命名简历');
+            if (name == null) return;
+            const cur = getCurrentResume();
+            if (cur) cur.content = inputEl.value;
+            const item = { id: 'r' + Date.now(), name: name.trim() || '未命名简历', content: initTemplate };
+            resumes.push(item);
+            currentId = item.id;
+            persistResumes();
+            renderResumeSelect();
+            inputEl.value = item.content;
+            refreshView();
+        }
+
+        function deleteResume() {
+            document.getElementById('resume-menu').classList.remove('open');
+            const cur = getCurrentResume();
+            if (!cur) return;
+            if (!confirm('确定删除简历「' + cur.name + '」？')) return;
+            resumes = resumes.filter(r => r.id !== cur.id);
+            if (!resumes.length) resumes.push({ id: 'r' + Date.now(), name: '我的简历', content: initTemplate });
+            currentId = resumes[0].id;
+            persistResumes();
+            renderResumeSelect();
+            inputEl.value = getCurrentResume().content;
+            refreshView();
+        }
+
+        inputEl.value = getCurrentResume().content;
+        renderResumeSelect();
+        persistResumes();
         const SIDE_SEC = /教育|技能|技术|清单|联系|语言|证书|获奖|荣誉|兴趣|基本信息|个人信息|profile|skill|tech|education|contact|language|certificate|award|interest/i;
         function customMarkdownParser(text, twoColumn) {
             let html = text;
@@ -878,8 +997,12 @@
         document.addEventListener('click', function() {
             const em = document.getElementById('export-menu');
             const tm = document.getElementById('theme-menu');
+            const rm = document.getElementById('resume-menu');
+            const rsm = document.getElementById('resume-select-menu');
             if (em) em.classList.remove('open');
             if (tm) tm.classList.remove('open');
+            if (rm) rm.classList.remove('open');
+            if (rsm) rsm.classList.remove('open');
         });
 
         function runAI() {
